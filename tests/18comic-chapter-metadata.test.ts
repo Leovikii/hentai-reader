@@ -1,3 +1,4 @@
+import { Comic18Adapter } from '../src/sites/18comic/index.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { get18ComicChapterMetadata } from '../src/sites/18comic/chapter-metadata.ts';
@@ -45,4 +46,26 @@ test('18comic uses fallback only when explicitly supplied and page-local values 
   assert.deepEqual(get18ComicChapterMetadata(documentWithScripts(
     'var aid = 86076;', 'var scramble_id = 0;',
   ), fallback), { aid: '86076', scrambleId: '0' });
+});
+
+test('18comic resolves both chapter links and prefers numeric pages within a chapter', async () => {
+  const menu = [{ textContent: '上一話', href: '/photo/1' }, { textContent: '下一话', href: '/photo/3' }];
+  const active = { nextElementSibling: { querySelector: () => ({ href: '?page=2' }) } };
+  let paginated = false;
+  const doc = {
+    querySelector: () => paginated ? active : null,
+    querySelectorAll: (selector: string) => selector.startsWith('.menu-bolock-ul') ? menu : [],
+  } as unknown as Document;
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'unsafeWindow');
+  Object.defineProperty(globalThis, 'unsafeWindow', { configurable: true, value: {} });
+  try {
+    const chapter = await Comic18Adapter.loadInitialPage(doc, 'https://18comic.ink/photo/2');
+    assert.equal(chapter.nextUrl, '/photo/3');
+    assert.equal(chapter.prevUrl, '/photo/1');
+    paginated = true;
+    assert.equal((await Comic18Adapter.loadInitialPage(doc, 'https://18comic.ink/photo/2')).nextUrl, '?page=2');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'unsafeWindow', original);
+    else Reflect.deleteProperty(globalThis, 'unsafeWindow');
+  }
 });

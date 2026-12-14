@@ -34,7 +34,7 @@ Currently supported (more on the way):
 ## Installation
 
 1. Install the [Tampermonkey](https://www.tampermonkey.net/) browser extension
-2. Install the userscript from [Sleazy Fork](https://sleazyfork.org/zh-CN/scripts/565718-hentai-reader) or [GitHub release](https://github.com/Leovikii/Hentai-Reader/releases/latest/download/hentai-reader.user.js)
+2. Install the userscript from [Sleazy Fork](https://sleazyfork.org/zh-CN/scripts/565718-hentai-reader) or [GitHub release](https://github.com/Leovikii/hentai-reader/releases/latest/download/hentai-reader.user.js)
 
 ## Build from Source
 

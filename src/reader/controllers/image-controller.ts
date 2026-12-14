@@ -23,6 +23,7 @@ export interface ReaderSpreadItemData {
   hrSpreadDirection: 'ltr' | 'rtl';
   hrSpread: readonly {
     index: number;
+    key: string;
     src: string;
     alt: string;
   }[];
@@ -47,7 +48,7 @@ export interface ReaderImageController {
   isLoading(index: number): boolean;
   handleContentLoad(index: number): void;
   handleLoadComplete(index: number, isError: boolean): void;
-  releaseOutside(center: number): void;
+  releaseOutside(indices: readonly number[]): void;
   dispose(): void;
 }
 
@@ -214,6 +215,7 @@ export function createReaderImageController(
         const data = getItemData(index);
         return {
           index,
+          key: session.itemAt(index)?.key ?? '',
           src: data.src,
           alt: `Page ${index + 1}`,
         };
@@ -228,11 +230,10 @@ export function createReaderImageController(
     notify(url);
   }
 
-  function releaseOutside(center: number): void {
+  function releaseOutside(indices: readonly number[]): void {
+    const keep = new Set(indices.map(urlAt));
     for (const url of leases.keys()) {
-      const index = indexOfUrl(url);
-      if (index !== -1 && Math.abs(index - center) <= 2) continue;
-      releaseLease(url);
+      if (!keep.has(url)) releaseLease(url);
     }
   }
 

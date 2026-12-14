@@ -66,6 +66,7 @@ export function createReaderShell(options: ReaderShellOptions): ReaderShell {
     });
     driver.appendUi([...sidebarElements, hud.getElement()]);
 
+    const removeMouseTracker = sidebar.mountMouseTracker();
     const unsubscribeVisibility = driver.observeUiVisibility(isVisible => {
       sidebarElements.forEach(element => {
         element.classList.toggle('sp-hidden-by-pswp', !isVisible);
@@ -77,6 +78,7 @@ export function createReaderShell(options: ReaderShellOptions): ReaderShell {
     });
 
     return () => {
+      removeMouseTracker();
       unsubscribeVisibility();
       sidebar.closePanel();
       options.thumbnailController.cancelPreloads();

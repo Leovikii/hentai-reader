@@ -38,22 +38,28 @@ function limitedFetch(
 ): Promise<Response> {
   return requestLimiter.run(
     async () => {
-      const requestController = new AbortController();
-      const abortRequest = () => requestController.abort(options.signal?.reason);
-      if (options.signal?.aborted) abortRequest();
-      else options.signal?.addEventListener('abort', abortRequest, { once: true });
-      const timeout = options.timeoutMs && options.timeoutMs > 0
-        ? setTimeout(() => requestController.abort(new DOMException('Request timed out', 'TimeoutError')), options.timeoutMs)
-        : null;
-      try {
+      const request = async (signal?: AbortSignal) => {
         const response = await fetch(url, {
-          signal: requestController.signal,
+          signal,
           ...(options.fresh ? { cache: 'no-store' as RequestCache } : {}),
         });
         enforceRateLimit(response);
         return response;
+      };
+      // Keep the gallery page signal connected during response.text() as well.
+      if (!options.timeoutMs) return request(options.signal);
+
+      const requestController = new AbortController();
+      const abortRequest = () => requestController.abort(options.signal?.reason);
+      if (options.signal?.aborted) abortRequest();
+      else options.signal?.addEventListener('abort', abortRequest, { once: true });
+      const timeout = setTimeout(() => {
+        requestController.abort(new DOMException('Request timed out', 'TimeoutError'));
+      }, options.timeoutMs);
+      try {
+        return await request(requestController.signal);
       } finally {
-        if (timeout !== null) clearTimeout(timeout);
+        clearTimeout(timeout);
         options.signal?.removeEventListener('abort', abortRequest);
       }
     },

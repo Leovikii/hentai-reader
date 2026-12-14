@@ -94,11 +94,6 @@ function cancelFarPendingLoads(): void {
   }
 }
 
-window.addEventListener('scroll', () => {
-  cancelAnimationFrame(pendingSweepRaf);
-  pendingSweepRaf = requestAnimationFrame(cancelFarPendingLoads);
-}, { passive: true });
-
 function restoreOwnedImage(image: HTMLElement): void {
   const placeholder = ownedPlaceholders.get(image);
   const lease = imageElementLeases.get(image);
@@ -140,14 +135,6 @@ function observeOwnedImage(image: HTMLElement): void {
   ownedImageObserver?.observe(image);
 }
 
-window.addEventListener('resize', () => {
-  cancelAnimationFrame(ownedObserverResizeRaf);
-  ownedObserverResizeRaf = requestAnimationFrame(() => {
-    rebuildOwnedImageObserver();
-    rebuildPendingLoadObserver();
-  });
-}, { passive: true });
-
 function scheduleAutomaticRetry(placeholder: HTMLElement, pIndex: number, index: number): void {
   delete placeholder.dataset.isFetching;
   setErrorState(placeholder, pIndex, index);
@@ -163,7 +150,7 @@ function scheduleAutomaticRetry(placeholder: HTMLElement, pIndex: number, index:
   }, 750);
 }
 
-export function loadPlaceholderImage(placeholder: HTMLElement): void {
+function loadPlaceholderImage(placeholder: HTMLElement, rect = placeholder.getBoundingClientRect()): void {
   const url = placeholder.dataset.url;
   const adapter = store.activeAdapter;
   if (!url || !adapter) return;
@@ -176,7 +163,6 @@ export function loadPlaceholderImage(placeholder: HTMLElement): void {
 
   const pIndex = parseInt(placeholder.dataset.pIndex || '0', 10);
   const index = parseInt(placeholder.dataset.index || '0', 10);
-  const rect = placeholder.getBoundingClientRect();
   const inViewport = rect.bottom >= 0 && rect.top <= window.innerHeight;
   const nearViewport = rect.bottom >= -window.innerHeight * 2 && rect.top <= window.innerHeight * 3;
   const lease = acquireImage(url, {
@@ -273,7 +259,7 @@ function initLazyLoad() {
         placeholder.dataset.lazyLoaded = 'true';
         lazyLoadObserver?.unobserve(placeholder);
 
-        loadPlaceholderImage(placeholder);
+        loadPlaceholderImage(placeholder, entry.boundingClientRect);
       }
     });
   }, { rootMargin: '2000px 0px 2000px 0px' });
@@ -311,7 +297,7 @@ export function processBatch(items: GalleryItem[], pIndex: number, container?: H
   const fragment = document.createDocumentFragment();
 
 
-  initLazyLoad();
+  if (store.settings.scrollMode) initLazyLoad();
 
   let targetContainer = container;
   if (!targetContainer) {
@@ -441,8 +427,27 @@ export function setupAutoScroll(pageLoader: GalleryPageLoader): () => void {
     pageObs.observe(scrollSent);
     void loadNextPage();
   });
+
+  const listeners = new AbortController();
+  const options = { passive: true, signal: listeners.signal };
+  window.addEventListener('scroll', () => {
+    if (!pendingPlaceholders.size) return;
+    cancelAnimationFrame(pendingSweepRaf);
+    pendingSweepRaf = requestAnimationFrame(cancelFarPendingLoads);
+  }, options);
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(ownedObserverResizeRaf);
+    ownedObserverResizeRaf = requestAnimationFrame(() => {
+      rebuildOwnedImageObserver();
+      rebuildPendingLoadObserver();
+    });
+  }, options);
+
   pageObs.observe(scrollSent);
   return () => {
+    listeners.abort();
+    cancelAnimationFrame(pendingSweepRaf);
+    cancelAnimationFrame(ownedObserverResizeRaf);
     pageObs.disconnect();
     retryButton.replaceWith();
     errorSentinel.remove();

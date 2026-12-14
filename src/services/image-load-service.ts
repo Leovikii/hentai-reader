@@ -130,7 +130,7 @@ export class ImageLoadService {
       if (this.canRetrySource(options.intent)) load.sourceRetryLeases.add(token);
       const shouldPromoteLane = requestedLane === 'foreground' && load.lane === 'background';
       if (options.priority > load.priority || shouldPromoteLane) {
-        load.priority = options.priority;
+        load.priority = Math.max(load.priority, options.priority);
         if (shouldPromoteLane) load.lane = 'foreground';
         this.deps.promote?.(url, load.priority, load.lane);
       }

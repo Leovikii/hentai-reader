@@ -4,7 +4,7 @@ Before changing this repository, read `docs/README.md` and follow its minimal-re
 Do not load every historical document by default.
 
 - Current architecture and compatibility rules: `docs/architecture.md`
-- Active version plan and acceptance gates: `docs/v3.4.0-plan.md`.
+- Active version plan and tracking ledger: `docs/v3.4.1-plan.md` and `docs/v3.4.1-ledger.md`.
 - New-site work only: `docs/new-site-guide.md`
 - Historical rationale only when needed: `docs/history.md`
 

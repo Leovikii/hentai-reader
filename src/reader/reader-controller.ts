@@ -16,7 +16,7 @@ import type {
   ScreenPoint,
 } from './contracts';
 import { createReaderShell } from './shell/reader-shell';
-import { ReaderSession } from './reader-session';
+import { createReaderFailures, ReaderSession } from './reader-session';
 import { createThumbnailController } from './controllers/thumbnail-controller';
 import {
   acquireImage,
@@ -28,6 +28,7 @@ import type { ReaderPrefetchPolicy } from '../core/site-adapter';
 import {
   createSpreadLayout,
   formatSpreadCounter,
+  getSpreadImageWindow,
   type ReaderSpread,
   type SpreadLayout,
   type SpreadPage,
@@ -63,8 +64,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
   let entryItemKey = '';
   let refreshActiveLayout = () => {};
   let refreshActiveHud = () => {};
-  const failedLogicalIndices = new Set<number>();
-  const renderedFailedLogicalIndices = new Set<number>();
+  const failures = createReaderFailures(itemKeyAt);
 
   function startReinitializing(): void {
     reinitializationDepth++;
@@ -113,7 +113,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
         key: itemKeyAt(index) || `logical:${index}`,
         width,
         height,
-        failed: failedLogicalIndices.has(index),
+        failed: failures.sourceFailed(index),
       };
     });
   }
@@ -146,6 +146,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     }
   }
 
+  let travelDirection: 1 | -1 = 1;
   const prefetch = createPrefetchController(session, deps.prefetchPolicy);
   const thumbnailController = createThumbnailController(session, deps.scroll, {
     acquire: acquireImage,
@@ -162,7 +163,9 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     onIndexChange: index => {
       session.setCurrentIndex(index);
       spreadLayout = spreadLayout.withPrimaryLogical(index);
-      pswp?.goTo(spreadLayout.spreadIndexForLogical(index));
+      const target = spreadLayout.spreadIndexForLogical(index);
+      if (pswp?.currentIndex === target) shell.update();
+      else pswp?.goTo(target);
       autoPlay.reset();
     },
     onScrollToBottom: () => pagination.loadNext(),
@@ -193,8 +196,8 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       // considered the terminal slide. Route both append and prepend through
       // the same idle-frame remap so stale out-of-range Content cannot become a
       // permanently empty current holder.
+      travelDirection = direction === 'next' ? 1 : -1;
       refreshActiveLayout();
-      prefetch.setWindow(session.currentIndex, direction === 'next' ? 1 : -1);
     },
     onLoading: () => shell.showStatus({ status: 'loading', text: i18n.downloading }),
     onIdle: () => refreshActiveHud(),
@@ -219,22 +222,16 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     if (startIdx === undefined) {
       if (deps.context.isScrollMode()) {
         let minDistance = Infinity;
-        session.snapshotImages().forEach((img, index) => {
+        const viewportCenter = window.innerHeight / 2;
+        for (const [index, img] of session.snapshotImages().entries()) {
           const rect = img.getBoundingClientRect();
-          const viewportCenter = window.innerHeight / 2;
-          if (rect.top <= viewportCenter && rect.bottom >= viewportCenter) {
+          const distance = Math.max(0, viewportCenter - rect.bottom, rect.top - viewportCenter);
+          if (distance < minDistance) {
+            minDistance = distance;
             startIndex = index;
-            minDistance = -1;
-          } else if (minDistance !== -1) {
-            const distanceToCenter = rect.bottom < viewportCenter
-              ? viewportCenter - rect.bottom
-              : rect.top - viewportCenter;
-            if (distanceToCenter < minDistance) {
-              minDistance = distanceToCenter;
-              startIndex = index;
-            }
           }
-        });
+          if (rect.bottom >= viewportCenter) break;
+        }
       } else {
         startIndex = session.currentIndex;
       }
@@ -333,9 +330,10 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     pswp = deps.createDriver({
       startIndex: startSpreadIndex,
       onContentClick: handleScreenClick,
-      onRenderedImageStateChange: ({ logicalIndex, state }) => {
-        if (state === 'error') renderedFailedLogicalIndices.add(logicalIndex);
-        else renderedFailedLogicalIndices.delete(logicalIndex);
+      onRenderedImageStateChange: ({ logicalIndex, itemKey, state }) => {
+        // A prepend can finish before the old display nodes are remapped.
+        if (itemKey && itemKeyAt(logicalIndex) !== itemKey) return;
+        failures.setRenderFailed(logicalIndex, state === 'error');
         if (!activeLogicalIndices().includes(logicalIndex)) return;
         refreshHudForCurrent();
         syncUiAvailabilityForCurrent();
@@ -394,10 +392,9 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       getSlideContentState: index => pswp?.getSlideContentState(spreadLayout.spreadIndexForLogical(index)),
       onPhaseChange: (index, phase) => {
         const isActiveIndex = activeLogicalIndices().includes(index);
-        const wasFailed = failedLogicalIndices.has(index);
-        if (phase === 'error') failedLogicalIndices.add(index);
-        else if (phase === 'loaded') failedLogicalIndices.delete(index);
-        if (wasFailed !== failedLogicalIndices.has(index)) refreshActiveLayout();
+        if ((phase === 'error' || phase === 'loaded') && failures.setSourceFailed(index, phase === 'error')) {
+          refreshActiveLayout();
+        }
         // A resolver may publish reliable source dimensions before byte load
         // completes (E-Hentai hath metadata). Re-evaluate the stable pair while
         // keeping the pending slot and the already visible member in place.
@@ -427,6 +424,13 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       },
       onSettled: applyPendingSpreadLayout,
     });
+
+    function updateImageWindow(): void {
+      if (!pswp) return;
+      const { foreground, retained } = getSpreadImageWindow(spreadLayout, pswp.currentIndex);
+      prefetch.setWindow(session.currentIndex, travelDirection, foreground);
+      imageController.releaseOutside(retained);
+    }
 
     function refreshSpreadLayout(
       preferredLogicalIndex = session.currentIndex,
@@ -460,6 +464,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
         try {
           session.setCurrentIndex(preferredLogicalIndex, false);
           pswp.syncLayout(targetSpread);
+          updateImageWindow();
           shell.update();
         } finally {
           finishReinitializing();
@@ -501,7 +506,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     function refreshHudForCurrent(): void {
       if (!pswp) return;
       const activeIndices = activeLogicalIndices();
-      if (activeIndices.some(index => renderedFailedLogicalIndices.has(index))) {
+      if (activeIndices.some(failures.renderFailed)) {
         showImagePhase('error');
         return;
       }
@@ -615,8 +620,8 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
 
         // Byte-prefetch a small window in the travel direction (and release
         // downloads left behind, including everything skipped by a panel jump).
-        prefetch.setWindow(session.currentIndex, isNavigatingBackwards ? -1 : 1);
-        imageController.releaseOutside(session.currentIndex);
+        travelDirection = isNavigatingBackwards ? -1 : 1;
+        updateImageWindow();
       }
     });
 
@@ -656,13 +661,14 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       refreshSpreadLayout(session.currentIndex, session.currentIndex);
     });
 
+    travelDirection = 1;
     pswp.init();
     refreshHudForCurrent();
     syncUiAvailabilityForCurrent();
 
     // Seed the prefetch window on the opening image (no `change` fires on init),
     // so the next few pages start downloading during the first dwell.
-    prefetch.setWindow(session.currentIndex, 1);
+    updateImageWindow();
   }
 
   function close(): void {
@@ -681,6 +687,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
   }
 
   function finishClose(): void {
+    failures.clear();
     isActive = false;
     isClosing = false;
 
@@ -743,14 +750,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       autoPlay.start();
     } else {
       autoPlay.stop();
-    }
-  });
-
-  deps.context.subscribeReaderModeChanged(() => {
-    if (!isActive || !pswp) return;
-    const el = document.querySelector('.pswp__counter');
-    if (el) {
-      el.innerHTML = formatSpreadCounter(currentSpread(), deps.context.getImageOffset(), session.imageCount);
     }
   });
 

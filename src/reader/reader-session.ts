@@ -65,3 +65,28 @@ export class ReaderSession {
     return this.images;
   }
 }
+
+/** Source and display failures follow the item when a page is prepended. */
+export function createReaderFailures(itemKeyAt: (index: number) => string) {
+  const source = new Set<string>();
+  const rendered = new Set<string>();
+
+  function update(keys: Set<string>, index: number, failed: boolean): boolean {
+    const key = itemKeyAt(index);
+    if (!key || keys.has(key) === failed) return false;
+    if (failed) keys.add(key);
+    else keys.delete(key);
+    return true;
+  }
+
+  return {
+    sourceFailed: (index: number) => source.has(itemKeyAt(index)),
+    renderFailed: (index: number) => rendered.has(itemKeyAt(index)),
+    setSourceFailed: (index: number, failed: boolean) => update(source, index, failed),
+    setRenderFailed: (index: number, failed: boolean) => update(rendered, index, failed),
+    clear() {
+      source.clear();
+      rendered.clear();
+    },
+  };
+}

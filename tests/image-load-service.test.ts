@@ -582,3 +582,19 @@ test('enforces exact managed Blob bytes without revoking an active lease', async
   assert.equal(service.getStats().ownedBlobBytes, 60);
   second.release();
 });
+
+test('foreground lane promotion preserves the highest numeric priority', async () => {
+  const promotions: unknown[] = [];
+  const service = new ImageLoadService({
+    resolve: async src => ({ src }),
+    loadBytes: async () => ({ width: 10, height: 20 }),
+    promote: (_, priority, lane) => promotions.push([priority, lane]),
+    delay: noDelay,
+  });
+  const first = service.acquire('a', { intent: 'warmup', priority: 50, lane: 'background' });
+  const second = service.acquire('a', { intent: 'foreground', priority: 20 });
+  assert.deepEqual(promotions, [[50, 'foreground']]);
+  await second.result;
+  first.release();
+  second.release();
+});

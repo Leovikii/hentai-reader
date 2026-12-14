@@ -190,7 +190,10 @@ test('reader remapping always releases its guard and keeps HUD state image-aware
   assert.doesNotMatch(source, /refreshSlide:\s*index/);
   assert.match(source, /refreshSpreadLayout\(session\.currentIndex, index\)/);
   assert.match(source, /phase === 'loaded' && !pswp\.isCurrentContentLoaded\(\)/);
-  assert.match(source, /renderedFailedLogicalIndices/);
+  assert.match(source, /createReaderFailures\(itemKeyAt\)/);
+  assert.match(source, /activeIndices\.some\(failures\.renderFailed\)/);
+  assert.match(source, /function finishClose\(\)[^{]*\{\s*failures\.clear\(\)/);
+  assert.doesNotMatch(source, /\.pswp__counter/);
   assert.match(source, /pswp\.init\(\);\s*refreshHudForCurrent\(\)/);
   const mobileTimeout = source.match(/function triggerMobileUITimeout\(\) \{([\s\S]*?)\n    \}/)?.[1] ?? '';
   const syncUi = source.match(/function syncUiAvailabilityForCurrent\(\): void \{([\s\S]*?)\n    \}/)?.[1] ?? '';

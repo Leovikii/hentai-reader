@@ -151,7 +151,6 @@ try {
       },
       scroll: {
         pause: () => {t.paused = true;}, resume: () => {t.paused = false;},
-        requestImage: () => {},
         subscribeImageLoaded: () => {t.scrollListeners++; return () => {t.scrollListeners--;};},
         restore: request => {t.restore = request; window.scrollTo(0, request.entryScrollY);},
       },
@@ -163,7 +162,7 @@ try {
         getNextUrl: () => null, setNextUrl: () => {}, getPrevUrl: () => null, setPrevUrl: () => {},
         isPageFetching: () => false, setPageFetching: () => {},
         subscribeSettingsChanged: fn => {t.settingsListeners.add(fn); return () => t.settingsListeners.delete(fn);},
-        subscribeReaderModeChanged: () => () => {}, emitReaderModeChanged: () => {},
+        emitReaderModeChanged: () => {},
         onReaderClose: () => {t.closed++;},
       },
     });
@@ -232,6 +231,59 @@ try {
   await delay(700);
   await clean('floating mode button clicked during opening');
   assert.equal(await evaluate('window.scrollY'), 500, 'Close restores entry scroll position');
+  const mouseListeners = async () => {
+    const {result} = await cdp('Runtime.evaluate', {expression: 'document'});
+    const {listeners} = await cdp('DOMDebugger.getEventListeners', {objectId:result.objectId});
+    await cdp('Runtime.releaseObject', {objectId:result.objectId});
+    return listeners.filter(listener => listener.type === 'mousemove').length;
+  };
+  const closedListeners = await mouseListeners();
+  await evaluate('__test.store.settings.scrollMode=false; document.querySelector(".hr-page-batch").hidden=true; document.querySelector(".bm-top-btn").click()');
+  await delay(700);
+  assert.equal(await evaluate('scrollY'), 0, 'Non-scroll mode ignores hidden placeholders');
+  await evaluate('document.querySelector(".hr-page-batch").hidden=false; __test.double=true; __test.reader.open(4)');
+  await delay(700);
+  assert.ok(await mouseListeners() > closedListeners);
+  assert.equal(await evaluate('document.querySelector(".sp-sidebar-track") === null'), true);
+  const spreadIndex = await evaluate('__test.driver.currentIndex');
+  await evaluate(`document.querySelector('.bm-settings-btn').click();
+    for (const selector of ['.settings-backdrop.show .settings-bottom-sheet','.bookmark-control .bm-top-btn']) {
+      document.querySelector(selector).dispatchEvent(new WheelEvent('wheel',{deltaY:150,bubbles:true,cancelable:true}));
+    }`);
+  await delay(400);
+  assert.equal(await evaluate('__test.driver.currentIndex'), spreadIndex, 'Settings and floating controls block paging');
+  await evaluate('document.querySelector(".settings-backdrop").click()');
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved', x:640, y:880});
+  await delay(300);
+  await evaluate(`document.querySelector('.sp-thumb-item[data-index="5"]').click()`);
+  await delay(200);
+  assert.equal(await evaluate('document.querySelector(".sp-thumb-active")?.dataset.index'), '5');
+  assert.equal(await evaluate('__test.driver.currentIndex'), spreadIndex);
+  await evaluate('__test.reader.close(); __test.double=false');
+  await delay(700);
+  await clean('wheel isolation and same-spread thumbnail');
+  assert.equal(await mouseListeners(), closedListeners, 'Desktop edge listeners removed on close');
+  // Start with both pages of the preceding pair still loading as neighbors.
+  await evaluate(`(() => {
+    const t = __test;
+    t.promoted = [];
+    t.store.activeAdapter.imageRequestQueue = {
+      promote: (url, priority) => {
+        if (priority === 100) t.promoted.push(t.items.findIndex(item => item.viewerUrl === url));
+      },
+    };
+    t.double = true;
+    t.delayMs = 3000;
+    t.reader.open(12);
+  })()`);
+  await delay(700);
+  await evaluate('__test.driver.prev()');
+  await delay(200);
+  assert.equal(await evaluate('[10,11].every(index => __test.promoted.includes(index))'), true,
+    'Backwards paging promotes both active members before the idle stage');
+  await evaluate('__test.reader.close(); __test.double=false; __test.delayMs=0; delete __test.store.activeAdapter.imageRequestQueue');
+  await delay(700);
+  await clean('backward foreground promotion');
   // Close at different points of the opening animation, then attempt immediate re-entry.
   for (const milliseconds of [0, 10, 30, 100, 250, 600, 30, 0]) {
     await evaluate(`__test.reader.open(1)`);

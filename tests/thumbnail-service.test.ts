@@ -1,3 +1,4 @@
+import { createThumbnailSourceLoader } from '../src/reader/shell/thumbnail-panel/thumbnail-source.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { GalleryItem } from '../src/core/gallery.ts';
@@ -33,4 +34,23 @@ test('uses a loaded full image only when no cheap preview exists', () => {
     src: 'decoded',
     requestFullImage: false,
   });
+});
+
+test('sprite crops share one pending image and failures allow a fresh request', async () => {
+  const images: HTMLImageElement[] = [];
+  const load = createThumbnailSourceLoader(() => {
+    const image = {} as HTMLImageElement;
+    images.push(image);
+    return image;
+  });
+  const cells = Array.from({ length: 16 }, () => load('sheet'));
+  assert.equal(images.length, 1);
+  images[0].onload!(new Event('load'));
+  for (const image of await Promise.all(cells)) assert.equal(image, images[0]);
+  const failed = load('sheet');
+  images[1].onerror!(new Event('error'));
+  await assert.rejects(failed);
+  const retry = load('sheet');
+  images[2].onload!(new Event('load'));
+  assert.equal(await retry, images[2]);
 });

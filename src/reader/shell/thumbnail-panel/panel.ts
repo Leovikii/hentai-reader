@@ -1,3 +1,4 @@
+import { createThumbnailSourceLoader } from './thumbnail-source';
 import type { GalleryItem } from '../../../core/gallery';
 import type { LoadedImage } from '../../../core/image';
 import { createThumbnailPlan } from '../../../services/thumbnail-service';
@@ -163,6 +164,7 @@ export function createThumbnailPanel(
   // small canvas turns recycle into a cheap 300->300 blit. LRU-capped to bound
   // memory (each entry ~0.5MB, so 60 ~= 30MB worst case).
   const THUMB_CACHE_MAX = 60;
+  const loadSource = createThumbnailSourceLoader();
   const thumbCache = new Map<string, HTMLCanvasElement>();
 
   function getCachedThumb(src: string): HTMLCanvasElement | undefined {
@@ -175,7 +177,11 @@ export function createThumbnailPanel(
     thumbCache.set(src, canvas);
     if (thumbCache.size > THUMB_CACHE_MAX) {
       const oldest = thumbCache.keys().next().value;
-      if (oldest !== undefined) thumbCache.delete(oldest);
+      if (oldest !== undefined) {
+        const evicted = thumbCache.get(oldest)!;
+        thumbCache.delete(oldest);
+        evicted.width = evicted.height = 0;
+      }
     }
   }
 
@@ -264,21 +270,18 @@ export function createThumbnailPanel(
           blitToCanvas(thumbCanvas, c);
           if (preloadedAsset) options.finishThumbnailPreload?.(index);
         } else {
-          const tempImg = new Image();
-          tempImg.decoding = 'async';
-          tempImg.onload = () => {
+          loadSource(thumbSrc).then(tempImg => {
             // Cache regardless, but only paint if this slot still wants this src.
             const c = makeThumbCanvas(tempImg, tempImg.naturalWidth, tempImg.naturalHeight, crop);
             putCachedThumb(cacheKey, c);
-            if (thumbCanvas!.dataset.src === cacheKey) {
-              blitToCanvas(thumbCanvas!, c);
+            if (thumbCanvas.dataset.src === cacheKey) {
+              blitToCanvas(thumbCanvas, c);
             }
             if (isDerived) options.finishThumbnailPreload?.(index);
-          };
-          tempImg.onerror = () => {
+          }, () => {
+            if (thumbCanvas.dataset.src === cacheKey) delete thumbCanvas.dataset.src;
             if (isDerived) options.finishThumbnailPreload?.(index, true);
-          };
-          tempImg.src = thumbSrc;
+          });
         }
       }
       const label = el.querySelector('.sp-thumb-label') as HTMLElement;
