@@ -49,7 +49,7 @@ export class GalleryPageLoader {
   private async fetchWithRetry(url: string, signal?: AbortSignal): Promise<GalleryPage> {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.adapter.loadPage(url, signal);
+        return await this.loadAttempt(url, signal);
       } catch (error) {
         if (signal?.aborted || (error as { name?: string })?.name === 'AbortError') {
           throw error;
@@ -57,6 +57,26 @@ export class GalleryPageLoader {
         if (attempt >= this.retryDelaysMs.length) throw error;
         await this.waitForRetry(this.retryDelaysMs[attempt], signal);
       }
+    }
+  }
+
+  private async loadAttempt(url: string, signal?: AbortSignal): Promise<GalleryPage> {
+    signal?.throwIfAborted();
+    const attempt = new AbortController();
+    const cancel = () => attempt.abort(signal?.reason);
+    signal?.addEventListener('abort', cancel, { once: true });
+    const timer = setTimeout(() => {
+      attempt.abort(new DOMException('Gallery page request timed out', 'TimeoutError'));
+    }, 20_000);
+    try {
+      // Settle even if an adapter ignores cancellation or reports a generic AbortError.
+      const cancelled = new Promise<never>((_, reject) => {
+        attempt.signal.addEventListener('abort', () => reject(attempt.signal.reason), { once: true });
+      });
+      return await Promise.race([cancelled, this.adapter.loadPage(url, attempt.signal)]);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
     }
   }
 

@@ -7,6 +7,7 @@ import type { ReaderHandle } from '../reader/contracts';
 
 export function createFloatControl(readerHandle: ReaderHandle): () => void {
   const floatControl = document.createElement('div');
+  floatControl.dataset.readerWheelBlock = '';
   floatControl.className = 'bookmark-control';
 
   // Read saved position
@@ -47,7 +48,7 @@ export function createFloatControl(readerHandle: ReaderHandle): () => void {
       store.emit('settingsChanged');
     } else {
       // Use scrollIntoView to support custom scroll containers (e.g., 18comic)
-      const firstImg = document.querySelector('.r-img, .r-ph') as HTMLElement;
+      const firstImg = store.settings.scrollMode && document.querySelector('.r-img, .r-ph');
       if (firstImg) {
         firstImg.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else {

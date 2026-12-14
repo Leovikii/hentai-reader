@@ -28,7 +28,7 @@ export interface PrefetchController {
    * that dropped out. A large jump (thumbnail-panel) is just a distant centre:
    * the whole old window falls outside and is released.
    */
-  setWindow(center: number, direction: 1 | -1): void;
+  setWindow(center: number, direction: 1 | -1, active: readonly number[]): void;
 
   /** Prefetch specific indices regardless of the window (dwell warm-up). */
   warmup(indices: number[]): void;
@@ -133,7 +133,7 @@ export function createPrefetchController(
       && connection?.effectiveType !== '2g';
   }
 
-  function setWindow(center: number, direction: 1 | -1): void {
+  function setWindow(center: number, direction: 1 | -1, active: readonly number[]): void {
     const total = session.imageCount;
     if (total === 0) return;
     const currentGeneration = ++generation;
@@ -142,7 +142,7 @@ export function createPrefetchController(
     const indices = getReaderPrefetchIndices(center, total, direction, policy);
 
     const wanted = new Set<string>();
-    for (const i of indices) {
+    for (const i of [...active, ...indices]) {
       const url = urlAt(i);
       if (url) wanted.add(url);
     }
@@ -163,16 +163,17 @@ export function createPrefetchController(
     if (jumped) cancelImagePrefetch(wanted);
     lastCenter = center;
 
-    const currentUrl = urlAt(center);
-    const nextUrl = urlAt(center + direction);
-    const currentLease = currentUrl
-      ? ensureDownload(currentUrl, {
+    const current = active.map(index => {
+      const url = urlAt(index);
+      return url && ensureDownload(url, {
         intent: 'foreground',
         priority: LOAD_PRIORITY.foreground,
         lane: 'foreground',
-      })
-      : null;
-    if (nextUrl) {
+      }).result;
+    });
+    const nextIndex = center + direction;
+    const nextUrl = urlAt(nextIndex);
+    if (nextUrl && !active.includes(nextIndex)) {
       ensureDownload(nextUrl, {
         intent: 'neighbor',
         priority: LOAD_PRIORITY.foreground - 1,
@@ -182,7 +183,7 @@ export function createPrefetchController(
 
     // Current readiness unlocks the next two directional pages. Remaining
     // coverage is filled only during idle time, keeping startup demand small.
-    Promise.resolve(currentLease?.result).finally(() => {
+    Promise.allSettled(current).then(() => {
       if (generation !== currentGeneration) return;
       for (const distance of [2, 3]) {
         const stagedUrl = urlAt(center + direction * distance);

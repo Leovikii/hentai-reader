@@ -1,17 +1,16 @@
 /** Opens the desktop panel when the pointer approaches its configured edge. */
 export function createMouseTracker(
   panel: { openPanel: () => void; closePanel: () => void; isActive: () => boolean; },
-  progress: { sleep: () => void; },
   getThumbnailPosition: () => 'top' | 'bottom' | 'left' | 'right',
   touchOnlyUi: boolean,
 ) {
-  if (touchOnlyUi) return;
+  if (touchOnlyUi) return () => {};
+  const controller = new AbortController();
+  const { signal } = controller;
 
   const SENSITIVITY = 140; // Pixels from the edge to trigger
 
   document.addEventListener('mousemove', (e) => {
-    if (!document.querySelector('.pswp')) return;
-
     // Failsafe: if mouse moves completely out of the viewport
     if (e.clientX < 0 || e.clientY < 0 || e.clientX >= window.innerWidth - 1 || e.clientY >= window.innerHeight - 1) {
       panel.closePanel();
@@ -39,20 +38,20 @@ export function createMouseTracker(
     if (distanceToEdge <= SENSITIVITY) {
       if (!panel.isActive()) {
         panel.openPanel();
-        progress.sleep();
       }
     } else {
       if (panel.isActive()) {
         panel.closePanel();
       }
     }
-  });
+  }, { signal });
 
   document.addEventListener('mouseout', (e) => {
     if (!e.relatedTarget) panel.closePanel();
-  });
+  }, { signal });
 
   document.documentElement.addEventListener('mouseleave', () => {
     panel.closePanel();
-  });
+  }, { signal });
+  return () => controller.abort();
 }

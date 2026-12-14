@@ -1,44 +1,30 @@
-# <img src="src/assets/icon.svg" width="48" height="48" align="top" /> Hentai Reader (原 E-Hentai Plus)
+# <img src="src/assets/icon.svg" width="48" height="48" align="top" /> Hentai Reader
 
-面向图库的高性能通用阅读器，适配移动端与触控设备，并以可扩展架构支持更多站点。
+[![Version](https://img.shields.io/github/package-json/v/Leovikii/hentai-reader?label=version&color=F596AA)](https://github.com/Leovikii/hentai-reader/releases/latest)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
-> **v3.4.0 新增：** E-Hentai / ExHentai 关闭卷轴后，鼠标悬停画廊缩略图即可预览清晰图，支持适应窗口与紧凑显示。
+面向图库的高性能通用阅读器用户脚本，同时适配桌面端与触控设备。
 
-目前已适配（未来将适配更多）：
-- E-Hentai / ExHentai
-- 18comic（禁漫天堂）
-- 4KHD
-
-[English](README.md)
-
-## 为什么选择 Hentai Reader
-
-- **为性能而生。** 视口感知加载、浏览器原生离屏渲染抑制、有界共享缓存与方向性预取，让长篇图库保持流畅，同时避免重复下载。
-- **随处可用。** 完整的桌面端操作（滚轮翻页、键盘、点击区）与一流的触控支持并存——点击翻页区、滑动翻页、双指缩放、自动隐藏界面——两端体验皆如原生。
-- **一套阅读器，通吃所有站点。** 基于适配器的统一内核在各站点提供一致的阅读体验；新增站点无需改动阅读器本身。
-- **稳健容错。** 加载失败自动重试并切换节点，配合「加载感知」的滚动门控，避免翻页冲过尚未加载完成的图片。
+**支持站点：** E-Hentai / ExHentai · 18comic（禁漫天堂）· 4KHD · [English](README.md)
 
 ## 功能特性
 
-- **无限卷轴模式** — 将多页图库转换为连续纵向滚动并自动预取，同时保留原生页面元数据（标签、标题、评论）。支持随时开关与即时刷新。
-- **沉浸式阅读器** — 全屏无干扰阅读，支持键盘、滚轮、点击、滑动多种翻页方式，内置虚拟滚动缩略图面板用于快速跳转。
-- **动态双页阅读** — 宽屏下默认把相邻竖图组成可整体缩放的双页，可选择从左到右或日漫式从右到左排列；横图或窄屏时自动安全回退为单页。
-- **画廊悬停预览** — E-Hentai / ExHentai 关闭卷轴时，鼠标停留在网格缩略图上 400 ms 可加载清晰图；设置支持关闭、适应窗口和紧凑显示。移出、滚动或按 Esc 关闭，原生点击保持不变。清晰图请求会使用站点图片配额。
-- **性能引擎** — 前台优先调度、分阶段 5/2 方向预取、视口感知加载、租约保护的共享任务与有界缓存，在避免重复工作的同时优先保证当前页速度。
-- **桌面与触控** — 两端均可单击左 / 右侧翻页、中间显示或隐藏控件，并支持拖曳 / 滑动翻页与垂直拖曳退出。缩放使用工具栏按钮、桌面 Z 键或触摸双指手势；保留桌面滚轮 / 键盘操作与触摸界面定时自动隐藏。
-- **18comic 解码引擎** — Canvas 反乱序由共享优先级调度器统一管理，复用受管图片任务，并明确回收 Bitmap、Canvas、Blob 与 Object URL。
-- **智能防屏蔽** — 域名特征匹配与重定向跟随，确保脚本在 4KHD 等频繁更换域名的站点上持续可用。
-- **稳健加载** — 图片失败自动重试并切换 hath 节点，统一状态 HUD 显示加载进度，「加载感知」滚动门控在未加载页面处止步。
-- **自动播放** — 默认间隔 5 秒，支持直接输入 1–60 秒，并用加减按钮按 5 秒调整；加载中的页面最多额外等待 5 秒，不会永久阻塞播放。
+- **无限卷轴模式** — 连续纵向浏览并自动分页预取，同时保留原页面标签、标题与评论。
+- **沉浸式阅读器** — 全屏阅读，支持键盘、滚轮、点击与滑动翻页，内置虚拟滚动缩略图面板。
+- **动态双页阅读** — 宽屏自动将相邻竖图拼为可整体缩放的双页，支持左到右 / 日漫右到左排列；横图或窄屏自动回退单页。
+- **画廊悬停预览** — E-Hentai / ExHentai 关闭卷轴时，鼠标悬停缩略图 400 ms 预览清晰图，支持关闭 / 适应窗口 / 紧凑模式（消耗站点图片配额）。
+- **桌面与触控** — 统一左右点击翻页与中间显隐控件，支持拖曳/滑动翻页、垂直拖曳退出、缩放（按钮 / `Z` 键 / 双指）与触摸端自动隐藏。
+- **性能与容错** — 前台优先调度、5/2 方向预取、有界共享缓存、节点切换自动重试、加载感知滚轮门控、18comic 反乱序解码与 4KHD 镜像域名适配。
+- **自动播放** — 支持 1–60 秒间隔（默认 5 秒），加载中最多额外等待 5 秒不永久卡死。
 
 ## 安装
 
 1. 安装 [Tampermonkey](https://www.tampermonkey.net/) 浏览器扩展
-2. 从 [Sleazy Fork](https://sleazyfork.org/zh-CN/scripts/565718-hentai-reader) 或 [GitHub release](https://github.com/Leovikii/Hentai-Reader/releases/latest/download/hentai-reader.user.js) 安装脚本
+2. 从 [Sleazy Fork](https://sleazyfork.org/zh-CN/scripts/565718-hentai-reader) 或 [GitHub Release](https://github.com/Leovikii/hentai-reader/releases/latest/download/hentai-reader.user.js) 安装脚本
 
 ## 从源码构建
 
-需要 Node.js 22.18 或更高版本。
+需要 Node.js 22.18 或更高版本，产物输出至 `dist/hentai-reader.user.js`。
 
 ```bash
 npm install
@@ -48,8 +34,6 @@ npm test       # 回归测试
 npm run check  # 类型检查、测试与生产构建
 ```
 
-输出：`dist/hentai-reader.user.js`
-
 ## 许可证
 
-GNU 通用公共许可证第 3 版（仅此版本，`GPL-3.0-only`）。详见 [LICENSE](LICENSE)。
+GNU General Public License v3.0 only（`GPL-3.0-only`），详见 [LICENSE](LICENSE)。

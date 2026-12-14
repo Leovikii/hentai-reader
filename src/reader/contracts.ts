@@ -8,6 +8,7 @@ export interface ReaderDriverOptions {
   onContentClick: (point: ScreenPoint) => void;
   onRenderedImageStateChange: (event: {
     logicalIndex: number;
+    itemKey: string;
     state: 'loading' | 'loaded' | 'error';
   }) => void;
 }
@@ -73,7 +74,6 @@ export interface ReaderScrollRestoreRequest {
 export interface ReaderScrollBridge {
   pause(): void;
   resume(): void;
-  requestImage(element: HTMLElement): void;
   subscribeImageLoaded(
     listener: (event: ReaderScrollImageLoadedEvent) => void,
   ): () => void;
@@ -107,7 +107,6 @@ export interface ReaderAppContext {
   isPageFetching(): boolean;
   setPageFetching(fetching: boolean): void;
   subscribeSettingsChanged(listener: () => void): () => void;
-  subscribeReaderModeChanged(listener: () => void): () => void;
   emitReaderModeChanged(): void;
   onReaderClose(globalIndex: number): void;
 }

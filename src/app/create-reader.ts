@@ -1,7 +1,6 @@
 import { store } from '../state/store';
 import { createPhotoSwipeDriver, createReaderController } from '../reader';
 import {
-  loadPlaceholderImage,
   pauseLazyLoad,
   processBatch,
   resumeLazyLoad,
@@ -18,7 +17,6 @@ export function createReader(pageLoader: GalleryPageLoader): ReaderHandle {
     scroll: {
       pause: pauseLazyLoad,
       resume: resumeLazyLoad,
-      requestImage: loadPlaceholderImage,
       subscribeImageLoaded: subscribeScrollImageLoaded,
       restore: restoreReaderScroll,
     },
@@ -44,7 +42,6 @@ export function createReader(pageLoader: GalleryPageLoader): ReaderHandle {
       isPageFetching: () => store.isFetching,
       setPageFetching: fetching => { store.isFetching = fetching; },
       subscribeSettingsChanged: listener => store.on('settingsChanged', listener),
-      subscribeReaderModeChanged: listener => store.on('readerModeChanged', listener),
       emitReaderModeChanged: () => store.emit('readerModeChanged'),
       onReaderClose: globalIndex => store.activeAdapter?.onReaderClose?.(globalIndex, {
         scrollMode: store.settings.scrollMode,

@@ -1,12 +1,12 @@
 import type { SiteAdapter } from '../../core/site-adapter';
 import type { GalleryItem } from '../../core/gallery';
-import { LOAD_PRIORITY } from '../../state/load-policy';
-import { get18ComicChapterMetadata } from './chapter-metadata';
+import { LOAD_PRIORITY } from '../../state/load-policy.ts';
+import { get18ComicChapterMetadata } from './chapter-metadata.ts';
 import {
   create18ComicBrowserMaterializer,
   get18ComicImageLoadTimeout,
   resolve18ComicSource,
-} from './materializer';
+} from './materializer.ts';
 
 declare const unsafeWindow: any;
 
@@ -67,7 +67,7 @@ function getNextUrl(doc: Document): string | null {
   if (pageLink) return (pageLink as HTMLAnchorElement).href;
 
   const nextChapter = Array.from(doc.querySelectorAll('.menu-bolock-ul a[href^="/photo/"]'))
-    .find(anchor => anchor.textContent?.includes('涓嬩竴'));
+    .find(anchor => anchor.textContent?.includes('下一'));
   return nextChapter ? (nextChapter as HTMLAnchorElement).href : null;
 }
 
@@ -77,7 +77,7 @@ function getPrevUrl(doc: Document): string | null {
   if (pageLink) return (pageLink as HTMLAnchorElement).href;
 
   const prevChapter = Array.from(doc.querySelectorAll('.menu-bolock-ul a[href^="/photo/"]'))
-    .find(anchor => anchor.textContent?.includes('涓婁竴'));
+    .find(anchor => anchor.textContent?.includes('上一'));
   return prevChapter ? (prevChapter as HTMLAnchorElement).href : null;
 }
 

@@ -53,7 +53,7 @@
   border-bottom: none;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine), (any-hover: hover) and (any-pointer: fine) {
   :root:not(.hr-mobile) .settings-backdrop {
     background: none;
     backdrop-filter: none;

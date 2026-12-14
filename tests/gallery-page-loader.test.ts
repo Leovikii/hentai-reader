@@ -100,17 +100,64 @@ test('cuts self-loops and links back to an already loaded page', async () => {
   assert.equal(next?.prevUrl, null);
 });
 
-test('forwards AbortSignal to the adapter', async () => {
+test('caller cancellation aborts the active attempt without retry', async () => {
   const controller = new AbortController();
-  let received: AbortSignal | undefined;
-  const adapter: GalleryAdapter = {
+  const signals: AbortSignal[] = [];
+  const loader = new GalleryPageLoader({
+    loadInitialPage: async () => page('initial'),
+    loadPage: (_, signal) => {
+      signals.push(signal!);
+      return new Promise(() => {});
+    },
+  });
+  const request = loader.loadPage('next', controller.signal);
+  controller.abort();
+  await assert.rejects(request, { name: 'AbortError' });
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0].aborted, true);
+});
+
+test('page timeout aborts even a stalled body and retries with a fresh signal', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const signals: AbortSignal[] = [];
+  const loader = new GalleryPageLoader({
     loadInitialPage: async () => page('initial'),
     loadPage: async (url, signal) => {
-      received = signal;
+      signals.push(signal!);
+      if (signals.length === 1) return new Promise(() => {});
       return page(url);
     },
-  };
+  });
+  const request = loader.loadPage('next');
+  t.mock.timers.tick(20_000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(signals[0].reason.name, 'TimeoutError');
+  t.mock.timers.tick(1000);
+  assert.equal((await request)?.pageUrl, 'next');
+  assert.equal(signals.length, 2);
+  assert.equal(signals[1].aborted, false);
+});
 
-  await new GalleryPageLoader(adapter).loadPage('next', controller.signal);
-  assert.equal(received, controller.signal);
+test('exhausted timeouts release the page for a manual retry', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let calls = 0;
+  const loader = new GalleryPageLoader({
+    loadInitialPage: async () => page('initial'),
+    loadPage: async (url, signal) => {
+      if (++calls > 4) return page(url);
+      return new Promise((_, reject) => {
+        signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      });
+    },
+  });
+  const failed = assert.rejects(loader.loadPage('next'), { name: 'TimeoutError' });
+  for (const delay of [0, 1000, 2000, 4000]) {
+    t.mock.timers.tick(delay);
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(20_000);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  await failed;
+  assert.equal(calls, 4);
+  assert.equal((await loader.loadPage('next'))?.pageUrl, 'next');
 });

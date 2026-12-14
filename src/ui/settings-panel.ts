@@ -1,3 +1,4 @@
+import { hasHoveringFinePointer } from '../utils/input-capabilities';
 import './settings-panel.css';
 import { store } from '../state/store';
 import type { UserSettings } from '../state/types';
@@ -32,6 +33,7 @@ const SETTINGS: SettingItem[] = [
 
 export function createSettingsPanel(anchorElement: HTMLElement): SettingsPanelHandle {
   const backdrop = document.createElement('div');
+  backdrop.dataset.readerWheelBlock = '';
   backdrop.className = 'settings-backdrop';
   backdrop.setAttribute('aria-hidden', 'true');
   backdrop.inert = true;
@@ -331,7 +333,7 @@ export function createSettingsPanel(anchorElement: HTMLElement): SettingsPanelHa
   backdrop.appendChild(bottomSheet);
 
   const show = () => {
-    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches && !document.documentElement.classList.contains('hr-mobile')) {
+    if (hasHoveringFinePointer() && !document.documentElement.classList.contains('hr-mobile')) {
       const viewportPadding = 16;
       const panelWidth = Math.min(340, Math.max(0, window.innerWidth - viewportPadding * 2));
       const rect = anchorElement.getBoundingClientRect();

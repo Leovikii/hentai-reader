@@ -31,7 +31,6 @@ function scrollBridge(): ReaderScrollBridge {
   return {
     pause() {},
     resume() {},
-    requestImage() {},
     subscribeImageLoaded() { return () => {}; },
     restore() {},
   };

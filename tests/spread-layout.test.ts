@@ -1,6 +1,7 @@
+import { createReaderFailures } from '../src/reader/reader-session.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpreadLayout, formatSpreadCounter } from '../src/reader/controllers/spread-layout.ts';
+import { createSpreadLayout, formatSpreadCounter, getSpreadImageWindow } from '../src/reader/controllers/spread-layout.ts';
 
 const portrait = (key: string) => ({ key, width: 600, height: 900 });
 
@@ -86,4 +87,37 @@ test('maps either thumbnail member to one spread and can change its primary page
   assert.equal(selected.spreadIndexForLogical(0), 0);
   assert.equal(selected.spreadIndexForLogical(1), 0);
   assert.equal(selected.logicalIndexForSpread(0), 1);
+});
+
+test('source and rendered failures survive prepend and clear on close', () => {
+  const keys = ['a', 'b'];
+  const failures = createReaderFailures(index => keys[index]);
+  failures.setSourceFailed(0, true);
+  failures.setRenderFailed(1, true);
+  keys.unshift('new');
+  assert.deepEqual(keys.map((_, i) => failures.sourceFailed(i)), [false, true, false]);
+  assert.deepEqual(keys.map((_, i) => failures.renderFailed(i)), [false, false, true]);
+  failures.clear();
+  assert.equal(failures.sourceFailed(1), false);
+  assert.equal(failures.renderFailed(2), false);
+});
+
+test('empty and out-of-range spread windows have no foreground members', () => {
+  const viewport = { width: 1400, height: 900 };
+  const empty = createSpreadLayout([], viewport, true);
+  assert.deepEqual(getSpreadImageWindow(empty, 0), { foreground: [], retained: [] });
+  const layout = createSpreadLayout([portrait('a'), portrait('b'), portrait('c')], viewport, true);
+  assert.deepEqual(getSpreadImageWindow(layout, -3), { foreground: [], retained: [] });
+  assert.deepEqual(getSpreadImageWindow(layout, -1), { foreground: [], retained: [0, 1] });
+  assert.deepEqual(getSpreadImageWindow(layout, layout.spreads.length), { foreground: [], retained: [2] });
+});
+
+test('backward navigation promotes both members and retains the trailing right page', () => {
+  const pages = Array.from({ length: 10 }, (_, i) => portrait(String(i)));
+  const layout = createSpreadLayout(pages, { width: 1400, height: 900 }, true);
+  const backward = getSpreadImageWindow(layout, layout.spreadIndexForLogical(6) - 1);
+  assert.deepEqual(backward.foreground, [4, 5]);
+  assert.deepEqual(backward.retained, [2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(getSpreadImageWindow(layout, 0).retained, [0, 1, 2, 3]);
+  assert.deepEqual(getSpreadImageWindow(layout, 4).retained, [6, 7, 8, 9]);
 });

@@ -19,7 +19,7 @@ export default defineConfig({
           'zh-CN': '绅士阅读器',
         },
         namespace: 'http://tampermonkey.net/',
-        homepageURL: 'https://github.com/Leovikii/Hentai-Reader',
+        homepageURL: 'https://github.com/Leovikii/hentai-reader',
         icon: iconDataUrl,
 
         description: {
@@ -27,8 +27,8 @@ export default defineConfig({
           'zh-CN': '面向图库的高性能通用阅读器，现已适配移动端与触控设备。支持无限卷轴、沉浸式阅读器与智能图片加载，多网站持续适配（E-Hentai、禁漫天堂、4KHD）',
         },
         author: 'Leovikii',
-        updateURL: 'https://github.com/Leovikii/Hentai-Reader/releases/latest/download/hentai-reader.user.js',
-        downloadURL: 'https://github.com/Leovikii/Hentai-Reader/releases/latest/download/hentai-reader.user.js',
+        updateURL: 'https://github.com/Leovikii/hentai-reader/releases/latest/download/hentai-reader.user.js',
+        downloadURL: 'https://github.com/Leovikii/hentai-reader/releases/latest/download/hentai-reader.user.js',
         match: [
           'https://e-hentai.org/g/*',
           'https://exhentai.org/g/*',

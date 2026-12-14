@@ -381,7 +381,7 @@ class PhotoSwipeDriver implements ReaderDriver {
       existing.set(Number(element.dataset.logicalIndex), element);
     });
 
-    for (const page of itemData.hrSpread) {
+    for (const [slot, page] of itemData.hrSpread.entries()) {
       const logicalIndex = Number(page.index);
       const current = existing.get(logicalIndex);
       let next: HTMLElement;
@@ -410,7 +410,8 @@ class PhotoSwipeDriver implements ReaderDriver {
       }
 
       if (current && current !== next) current.replaceWith(next);
-      root.appendChild(next);
+      const target = root.children.item(slot);
+      if (target !== next) root.insertBefore(next, target);
       existing.delete(logicalIndex);
     }
     existing.forEach(element => element.remove());
@@ -443,7 +444,7 @@ class PhotoSwipeDriver implements ReaderDriver {
   private configureSpreadImage(image: HTMLImageElement, page: any, slide: any): void {
     const logicalIndex = Number(page.index);
     const src = String(page.src || '');
-    const bindingKey = `${logicalIndex}\u0000${src}`;
+    const bindingKey = `${page.key}\u0000${logicalIndex}\u0000${src}`;
     image.className = 'pswp__img hr-reader-spread__page';
     image.dataset.logicalIndex = String(logicalIndex);
     image.alt = page.alt || '';
@@ -454,7 +455,7 @@ class PhotoSwipeDriver implements ReaderDriver {
       this.renderedImageBindings.set(image, bindingKey);
       image.onload = () => {
         if (this.renderedImageBindings.get(image) !== bindingKey) return;
-        this.publishRenderedImageState(logicalIndex, 'loaded');
+        this.publishRenderedImageState(page, 'loaded');
       };
       image.onerror = () => {
         if (this.renderedImageBindings.get(image) !== bindingKey) return;
@@ -463,14 +464,14 @@ class PhotoSwipeDriver implements ReaderDriver {
     }
 
     if (image.getAttribute('src') !== src) {
-      this.publishRenderedImageState(logicalIndex, 'loading');
+      this.publishRenderedImageState(page, 'loading');
       image.src = src;
       return;
     }
 
     const state = getSpreadImageRenderState(image);
     if (state === 'error') this.handleSpreadImageError(image, page, slide, bindingKey);
-    else this.publishRenderedImageState(logicalIndex, state);
+    else this.publishRenderedImageState(page, state);
   }
 
   private handleSpreadImageError(
@@ -480,20 +481,19 @@ class PhotoSwipeDriver implements ReaderDriver {
     bindingKey: string,
   ): void {
     if (this.destroyRequested || this.destroyed) return;
-    const logicalIndex = Number(page.index);
     const attempts = this.renderedImageRetryAttempts.get(bindingKey) ?? 0;
     if (this.renderedImageRetryPending.has(bindingKey)) {
-      this.publishRenderedImageState(logicalIndex, 'loading');
+      this.publishRenderedImageState(page, 'loading');
       return;
     }
     if (!shouldRetrySpreadImage(attempts, slide.index === this.instance.currIndex)) {
-      this.publishRenderedImageState(logicalIndex, 'error');
+      this.publishRenderedImageState(page, 'error');
       return;
     }
 
     this.renderedImageRetryAttempts.set(bindingKey, attempts + 1);
     this.renderedImageRetryPending.add(bindingKey);
-    this.publishRenderedImageState(logicalIndex, 'loading');
+    this.publishRenderedImageState(page, 'loading');
     const timer = setTimeout(() => {
       this.renderedImageRetryTimers.delete(timer);
       this.renderedImageRetryPending.delete(bindingKey);
@@ -507,11 +507,11 @@ class PhotoSwipeDriver implements ReaderDriver {
   }
 
   private publishRenderedImageState(
-    logicalIndex: number,
+    page: { index: number; key: string },
     state: 'loading' | 'loaded' | 'error',
   ): void {
     if (this.destroyRequested || this.destroyed) return;
-    this.options.onRenderedImageStateChange({ logicalIndex, state });
+    this.options.onRenderedImageStateChange({ logicalIndex: page.index, itemKey: page.key, state });
   }
 }
 
