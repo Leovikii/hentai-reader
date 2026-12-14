@@ -158,9 +158,9 @@ export function formatSpreadCounter(
 
 /** Foreground demand is the full spread. Each of the three holders keeps its own leases. */
 export function getSpreadImageWindow(layout: SpreadLayout, center: number) {
-  const visible = layout.spreads.slice(Math.max(0, center - 1), center + 2);
+  const visible = layout.spreads.slice(Math.max(0, center - 1), Math.max(0, center + 2));
   return {
-    foreground: layout.spreads[center].logicalIndices,
+    foreground: layout.spreads[center]?.logicalIndices ?? [],
     retained: visible.flatMap(spread => spread.logicalIndices),
   };
 }

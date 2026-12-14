@@ -436,10 +436,11 @@ export function setupAutoScroll(pageLoader: GalleryPageLoader): () => void {
     pendingSweepRaf = requestAnimationFrame(cancelFarPendingLoads);
   }, options);
   window.addEventListener('resize', () => {
+    if (!ownedImageObserver && !pendingLoadObserver) return;
     cancelAnimationFrame(ownedObserverResizeRaf);
     ownedObserverResizeRaf = requestAnimationFrame(() => {
-      rebuildOwnedImageObserver();
-      rebuildPendingLoadObserver();
+      if (ownedImageObserver) rebuildOwnedImageObserver();
+      if (pendingLoadObserver) rebuildPendingLoadObserver();
     });
   }, options);
 

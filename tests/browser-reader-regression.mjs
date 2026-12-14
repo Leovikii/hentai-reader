@@ -21,7 +21,9 @@ const bundle = await build({
       import {store} from './src/state/store';
       import {createFloatControl} from './src/ui/float-control';
       import {getImageLoadStats} from './src/services/image-load-runtime';
+      import {setupAutoScroll} from './src/scroll/scroll-controller';
       window.__test = {createReaderController, createPhotoSwipeDriver, Comic18Adapter, store, getImageLoadStats, createFloatControl,
+        setupAutoScroll,
         startLiveApp: () => import('./src/main')};
     `,
     resolveDir: root,
@@ -90,6 +92,23 @@ try {
   await evaluate('window.unsafeWindow = window; void 0');
   await evaluate(bundle.outputFiles[0].text);
   console.log('Isolated browser and production modules ready.');
+
+  assert.equal(await evaluate(`(async () => {
+    const dispose = __test.setupAutoScroll({});
+    const Original = window.IntersectionObserver;
+    let created = 0;
+    try {
+      window.IntersectionObserver = class extends Original {
+        constructor(...args) { super(...args); created++; }
+      };
+      window.dispatchEvent(new Event('resize'));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      return created;
+    } finally {
+      window.IntersectionObserver = Original;
+      dispose();
+    }
+  })()`), 0, 'Resize before the first image request must not create image observers');
 
   // Exercise both adapter entry points with actual DOMParser and foreign current-page globals.
   assert.equal(await evaluate(`(async () => {

@@ -102,6 +102,16 @@ test('source and rendered failures survive prepend and clear on close', () => {
   assert.equal(failures.renderFailed(2), false);
 });
 
+test('empty and out-of-range spread windows have no foreground members', () => {
+  const viewport = { width: 1400, height: 900 };
+  const empty = createSpreadLayout([], viewport, true);
+  assert.deepEqual(getSpreadImageWindow(empty, 0), { foreground: [], retained: [] });
+  const layout = createSpreadLayout([portrait('a'), portrait('b'), portrait('c')], viewport, true);
+  assert.deepEqual(getSpreadImageWindow(layout, -3), { foreground: [], retained: [] });
+  assert.deepEqual(getSpreadImageWindow(layout, -1), { foreground: [], retained: [0, 1] });
+  assert.deepEqual(getSpreadImageWindow(layout, layout.spreads.length), { foreground: [], retained: [2] });
+});
+
 test('backward navigation promotes both members and retains the trailing right page', () => {
   const pages = Array.from({ length: 10 }, (_, i) => portrait(String(i)));
   const layout = createSpreadLayout(pages, { width: 1400, height: 900 }, true);
