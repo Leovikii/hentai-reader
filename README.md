@@ -1,44 +1,30 @@
-# <img src="src/assets/icon.svg" width="48" height="48" align="top" /> Hentai Reader (Formerly E-Hentai Plus)
+# <img src="src/assets/icon.svg" width="48" height="48" align="top" /> Hentai Reader
 
-A high-performance universal reader for image galleries, built for mobile and touch with an extensible multi-site architecture.
+[![Version](https://img.shields.io/github/package-json/v/Leovikii/hentai-reader?label=version&color=F596AA)](https://github.com/Leovikii/hentai-reader/releases/latest)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
-> **New in v3.4.0:** Hover over E-Hentai / ExHentai gallery thumbnails with Scroll Mode off to preview clear images in Fit or Compact mode.
+A high-performance universal userscript reader for image galleries across desktop and touch devices.
 
-Currently supported (more on the way):
-- E-Hentai / ExHentai
-- 18comic (JMComic)
-- 4KHD
-
-[中文](README.zh-CN.md)
-
-## Why Hentai Reader
-
-- **Built for performance.** Viewport-aware loading, browser-native off-screen rendering containment, bounded shared caches, and directional prefetching keep long galleries responsive without duplicate downloads.
-- **Works everywhere.** Full desktop controls (wheel paging, keyboard, click zones) alongside first-class touch support — tap zones, swipe paging, pinch-zoom, and an auto-hiding UI — so it feels native on both.
-- **One reader, every site.** A single adapter-based core delivers the same reading experience across sites; new sites plug in without touching the reader.
-- **Resilient by design.** Automatic retry with node switching recovers failed loads, and a load-aware scroll gate keeps you from overshooting onto still-loading pages.
+**Supported sites:** E-Hentai / ExHentai · 18comic (JMComic) · 4KHD · [中文](README.zh-CN.md)
 
 ## Features
 
-- **Infinite Scroll Mode** — Converts multi-page galleries into a continuous vertical scroll with auto-prefetching, while preserving native page metadata (tags, titles, comments). Toggle on the fly with instant reload.
-- **Immersive Reader Mode** — A distraction-free, full-screen viewer with keyboard, wheel, tap, and swipe navigation, plus a virtual-scrolling thumbnail panel for quick jumps.
-- **Dynamic Two-page View** — Enabled by default on wide screens: adjacent portrait pages form a zoomable spread, with selectable left-to-right or manga-style right-to-left page placement. Landscape pages and narrow screens safely remain single-page.
-- **Gallery Hover Preview** — With Scroll Mode off on E-Hentai / ExHentai, hover over a grid thumbnail for 400 ms to load a clear image. Choose Off, Fit, or Compact in Settings. Moving away, scrolling, or pressing Esc dismisses it while native clicks remain unchanged. Full-image requests use the site's image quota.
-- **Performance Engine** — Foreground-first image scheduling, staged 5/2 directional prefetch, viewport-aware loading, lease-protected shared tasks, and bounded caches keep current pages fast without duplicate work.
-- **Desktop & Touch** — Click or tap the left/right regions to turn pages and the center to show or hide controls. Drag/swipe navigation and vertical drag-to-close work on both; zoom with the toolbar button, desktop Z key, or touch pinch. Desktop wheel/keyboard navigation and touch UI auto-hide remain available.
-- **18comic Decoding Engine** — Canvas-based descrambling runs through the shared priority scheduler, reuses managed image tasks, and releases Bitmap, Canvas, Blob, and Object URL resources predictably.
-- **Smart Anti-Blocking** — Domain feature-matching and redirect following keep the script working on sites like 4KHD that frequently change domains.
-- **Robust Loading** — Automatic retry with hath-node switching for failed images, a unified status HUD for load progress, and a load-aware scroll gate that stops paging at unloaded pages.
-- **Auto Play** — Hands-free slideshow mode with a five-second default, direct 1–60 second input, and five-second adjustment buttons. A loading page gets one bounded five-second grace period and cannot block playback forever.
+- **Infinite Scroll Mode** — Continuous vertical gallery scrolling with auto-pagination while preserving native metadata (tags, titles, comments).
+- **Immersive Reader Mode** — Full-screen viewer with keyboard, wheel, tap, and swipe navigation plus a virtual-scrolling thumbnail panel.
+- **Dynamic Two-page View** — Pairs adjacent portrait pages on wide screens with selectable LTR/RTL layout; safely falls back to single-page for landscape images or narrow viewports.
+- **Gallery Hover Preview** — Hover over E-Hentai / ExHentai thumbnails (with Scroll Mode off) for 400 ms to preview clear images in Fit or Compact mode (uses site image quota).
+- **Desktop & Touch** — Unified left/right page-turn zones, center UI toggle, drag/swipe navigation, vertical drag-to-close, zoom (toolbar / `Z` / pinch), and touch UI auto-hide.
+- **Performance & Resilience** — Foreground-first scheduling, 5/2 directional prefetch, bounded shared caches, automatic node-switch retry, load-aware wheel gate, 18comic Canvas descrambling, and 4KHD mirror-domain matching.
+- **Auto Play** — 1–60 s configurable interval (5 s default) with a single 5 s grace period for loading pages.
 
 ## Installation
 
 1. Install the [Tampermonkey](https://www.tampermonkey.net/) browser extension
-2. Install the userscript from [Sleazy Fork](https://sleazyfork.org/zh-CN/scripts/565718-hentai-reader) or [GitHub release](https://github.com/Leovikii/hentai-reader/releases/latest/download/hentai-reader.user.js)
+2. Install from [Sleazy Fork](https://sleazyfork.org/zh-CN/scripts/565718-hentai-reader) or [GitHub Release](https://github.com/Leovikii/hentai-reader/releases/latest/download/hentai-reader.user.js)
 
 ## Build from Source
 
-Requires Node.js 22.18 or newer.
+Requires Node.js 22.18 or newer. Output: `dist/hentai-reader.user.js`.
 
 ```bash
 npm install
@@ -47,8 +33,6 @@ npm run build  # Production
 npm test       # Regression tests
 npm run check  # Typecheck, tests, and production build
 ```
-
-Output: `dist/hentai-reader.user.js`
 
 ## License
 
