@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   build:
+    # Required status check on main.
+    name: build-and-release
     outputs:
       version: ${{ steps.version.outputs.value }}
       exists: ${{ steps.version.outputs.exists }}
