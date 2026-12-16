@@ -28,6 +28,9 @@
 
 .settings-bottom-sheet {
   position: absolute;
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   bottom: -100%;
   left: 0;
   width: 100%;

@@ -97,6 +97,7 @@ export function createSettingsPanel(anchorElement: HTMLElement): SettingsPanelHa
       toggle.classList.toggle('on', newValue);
       toggle.setAttribute('aria-checked', String(newValue));
       if (key === 'doublePageMode') syncDoublePageDirectionVisibility();
+      positionPanel();
       if (key === 'scrollMode') {
         window.location.reload();
       }
@@ -332,16 +333,14 @@ export function createSettingsPanel(anchorElement: HTMLElement): SettingsPanelHa
 
   backdrop.appendChild(bottomSheet);
 
-  const show = () => {
+  const positionPanel = () => {
     if (hasHoveringFinePointer() && !document.documentElement.classList.contains('hr-mobile')) {
       const viewportPadding = 16;
       const panelWidth = Math.min(340, Math.max(0, window.innerWidth - viewportPadding * 2));
       const rect = anchorElement.getBoundingClientRect();
       
-      // Temporarily display block to measure height if needed, but since it's just opacity: 0,
-      // getBoundingClientRect() works fine before 'show' is added
-      const panelRect = bottomSheet.getBoundingClientRect();
-      const panelHeight = panelRect.height || 300; // Fallback if 0
+      // offsetHeight excludes the closed popover's scale transition.
+      const panelHeight = bottomSheet.offsetHeight || 300; // Fallback if 0
 
       let top = rect.top + rect.height / 2 - panelHeight / 2;
       top = Math.max(16, Math.min(window.innerHeight - panelHeight - 16, top));
@@ -360,13 +359,29 @@ export function createSettingsPanel(anchorElement: HTMLElement): SettingsPanelHa
       } else {
         bottomSheet.style.transformOrigin = 'right center';
       }
-      
-      // Trigger reflow to ensure styles are applied before adding the show class
-      void bottomSheet.offsetHeight;
     } else {
       bottomSheet.style.cssText = '';
     }
-    
+  };
+
+  // A delayed Reader opening transition or a host script can move focus
+  // after show(). Only guard the modal while it is actually open.
+  let lastFocused: HTMLElement = closeBtn;
+  const containFocus = (event: FocusEvent) => {
+    if (!(event.target instanceof HTMLElement)) return;
+    if (bottomSheet.contains(event.target)) {
+      lastFocused = event.target;
+      return;
+    }
+    const target = lastFocused.getClientRects().length ? lastFocused : closeBtn;
+    target.focus({ preventScroll: true });
+  };
+
+  const show = () => {
+    positionPanel();
+    window.addEventListener('resize', positionPanel);
+    document.addEventListener('focusin', containFocus, true);
+    bottomSheet.scrollTop = 0;
     backdrop.classList.add('show');
     backdrop.inert = false;
     backdrop.setAttribute('aria-hidden', 'false');
@@ -374,9 +389,11 @@ export function createSettingsPanel(anchorElement: HTMLElement): SettingsPanelHa
   };
 
   const hide = () => {
+    window.removeEventListener('resize', positionPanel);
+    document.removeEventListener('focusin', containFocus, true);
     backdrop.classList.remove('show');
-    backdrop.setAttribute('aria-hidden', 'true');
     backdrop.inert = true;
+    backdrop.setAttribute('aria-hidden', 'true');
     if (document.contains(anchorElement)) anchorElement.focus({ preventScroll: true });
   };
 
@@ -395,6 +412,16 @@ export function createSettingsPanel(anchorElement: HTMLElement): SettingsPanelHa
 
   backdrop.addEventListener('keydown', event => {
     event.stopPropagation();
+    if (event.key === 'Tab') {
+      const controls = Array.from(bottomSheet.querySelectorAll<HTMLElement>('button:enabled, input:enabled'))
+        .filter(element => !element.closest('[inert]') && element.getClientRects().length);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (first && document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       hide();

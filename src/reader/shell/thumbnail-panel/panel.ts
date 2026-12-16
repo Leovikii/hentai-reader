@@ -1,8 +1,7 @@
 import { createThumbnailSourceLoader } from './thumbnail-source';
 import type { GalleryItem } from '../../../core/gallery';
-import type { LoadedImage } from '../../../core/image';
-import { createThumbnailPlan } from '../../../services/thumbnail-service';
-import type { ThumbnailPreloadPhase } from '../../controllers/thumbnail-controller';
+import { createThumbnailPlan, thumbnailSize } from '../../../services/thumbnail-service';
+import type { ReadyThumbnail, ThumbnailPreloadPhase } from '../../controllers/thumbnail-controller';
 import type { ReaderInputCapabilities } from '../../../utils/input-capabilities';
 
 
@@ -17,8 +16,7 @@ export interface ThumbnailPanelOptions {
   subscribeThumbnailChange?: (listener: (index: number) => void) => () => void;
   preloadThumbnails?: (indices: readonly number[]) => void;
   cancelThumbnailPreloads?: () => void;
-  finishThumbnailPreload?: (index: number, failed?: boolean) => void;
-  getPreloadedAsset?: (index: number) => LoadedImage | undefined;
+  getPreload?: (index: number) => ReadyThumbnail | undefined;
   getPreloadPhase?: (index: number) => ThumbnailPreloadPhase;
   getImageCount: () => number;
   getCurrentIndex: () => number;
@@ -161,8 +159,8 @@ export function createThumbnailPanel(
   // Cache downscaled thumbnails keyed by source URL. Pooled items get recycled
   // across indices, so without this every recycle re-runs drawImage scaling a
   // full-res (2000px+) source down to 300px on the main thread. Caching the
-  // small canvas turns recycle into a cheap 300->300 blit. LRU-capped to bound
-  // memory (each entry ~0.5MB, so 60 ~= 30MB worst case).
+  // small canvas turns recycling into a blit. thumbnailSize bounds each entry
+  // to 135,000 pixels, including long strips.
   const THUMB_CACHE_MAX = 60;
   const loadSource = createThumbnailSourceLoader();
   const thumbCache = new Map<string, HTMLCanvasElement>();
@@ -187,9 +185,7 @@ export function createThumbnailPanel(
 
   function makeThumbCanvas(source: CanvasImageSource, natW: number, natH: number,
                            crop?: { x: number; y: number; w: number; h: number }): HTMLCanvasElement {
-    let w = crop ? crop.w : natW;
-    let h = crop ? crop.h : natH;
-    if (w > 300) { h = (h * 300) / w; w = 300; }
+    const { width: w, height: h } = thumbnailSize(crop?.w ?? natW, crop?.h ?? natH);
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
@@ -222,11 +218,11 @@ export function createThumbnailPanel(
     const img = options.getImageAt(index);
     const item = options.getItemAt(index);
     const isLoadedImg = img && img.tagName === 'IMG' && (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0;
-    const preloadedAsset = options.getPreloadedAsset?.(index);
-    const loadedSource = preloadedAsset?.src || (isLoadedImg
+    const preload = options.getPreload?.(index);
+    const loadedSource = preload?.asset.src || (isLoadedImg
       ? (img as HTMLImageElement).dataset.realSrc || (img as HTMLImageElement).src
       : undefined);
-    const plan = item ? createThumbnailPlan(item, loadedSource) : { requestFullImage: false };
+    const plan = item ? createThumbnailPlan(item, loadedSource) : {};
     const thumbSrc = plan.src || '';
     const isDerived = item?.preview.kind === 'none' || item?.preview.kind === 'derived';
 
@@ -263,12 +259,12 @@ export function createThumbnailPanel(
 
         if (cached) {
           blitToCanvas(thumbCanvas, cached);
-          if (isDerived && preloadedAsset) options.finishThumbnailPreload?.(index);
+          preload?.finish();
         } else if (isDerived && isLoadedImg && loadedSource === thumbSrc) {
           const c = makeThumbCanvas(img as HTMLImageElement, (img as HTMLImageElement).naturalWidth, (img as HTMLImageElement).naturalHeight);
           putCachedThumb(cacheKey, c);
           blitToCanvas(thumbCanvas, c);
-          if (preloadedAsset) options.finishThumbnailPreload?.(index);
+          preload?.finish();
         } else {
           loadSource(thumbSrc).then(tempImg => {
             // Cache regardless, but only paint if this slot still wants this src.
@@ -277,10 +273,10 @@ export function createThumbnailPanel(
             if (thumbCanvas.dataset.src === cacheKey) {
               blitToCanvas(thumbCanvas, c);
             }
-            if (isDerived) options.finishThumbnailPreload?.(index);
+            preload?.finish();
           }, () => {
             if (thumbCanvas.dataset.src === cacheKey) delete thumbCanvas.dataset.src;
-            if (isDerived) options.finishThumbnailPreload?.(index, true);
+            preload?.finish(true);
           });
         }
       }

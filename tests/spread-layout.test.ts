@@ -1,4 +1,4 @@
-import { createReaderFailures } from '../src/reader/reader-session.ts';
+import { createReaderFailures, ReaderSession } from '../src/reader/reader-session.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSpreadLayout, formatSpreadCounter, getSpreadImageWindow } from '../src/reader/controllers/spread-layout.ts';
@@ -120,4 +120,19 @@ test('backward navigation promotes both members and retains the trailing right p
   assert.deepEqual(backward.retained, [2, 3, 4, 5, 6, 7]);
   assert.deepEqual(getSpreadImageWindow(layout, 0).retained, [0, 1, 2, 3]);
   assert.deepEqual(getSpreadImageWindow(layout, 4).retained, [6, 7, 8, 9]);
+});
+
+test('only tracked logical moves count as navigation after reset and prepend', () => {
+  const session = new ReaderSession(() => []);
+  session.reset(4);
+  session.prepend(3);
+  session.setCurrentIndex(7);
+  session.setCurrentIndex(5, false);
+  session.setCurrentIndex(5);
+  assert.equal(session.hasNavigated, false);
+  session.setCurrentIndex(4);
+  assert.equal(session.hasNavigated, true);
+  session.reset(1);
+  assert.equal(session.hasNavigated, false);
+  assert.equal(session.currentIndex, 1);
 });

@@ -24,7 +24,6 @@ export interface WheelPagerConfig {
   getCurrentIndex: () => number;
   isCurrentZoomed: () => boolean;
   goTo: (index: number) => void;
-  stopMotion: () => void;
   getPageLoadBehavior: (index: number) => WheelPageLoadBehavior;
   onEdgeForward: () => void;
   onEdgeBackward: () => void;
@@ -95,7 +94,6 @@ export function createWheelPager(config: WheelPagerConfig): WheelPager {
         return;
       }
       const loadBehavior = config.getPageLoadBehavior(target);
-      config.stopMotion();
       config.goTo(target);
       lastTurnTime = now;
 

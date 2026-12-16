@@ -152,10 +152,17 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     acquire: acquireImage,
     priority: LOAD_PRIORITY.thumbnail,
   });
+
+  function atEnd(): boolean {
+    return !!pswp && !deps.context.getNextUrl()
+      && activeLogicalIndices().includes(session.imageCount - 1);
+  }
+
   const autoPlay = createAutoPlay(
     () => pswp?.next(),
     () => pswp?.isCurrentContentLoaded() ?? false,
     deps.context,
+    atEnd,
   );
   let pagination: ReaderPaginationController;
   const shell = createReaderShell({
@@ -188,6 +195,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     prependPage: deps.onLoadPrevPage,
     syncImages,
     afterPrepend: itemCount => {
+      thumbnailController.cancelPreloads();
       session.prepend(itemCount);
       deps.context.setImageOffset(Math.max(0, deps.context.getImageOffset() - itemCount));
     },
@@ -200,7 +208,10 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       refreshActiveLayout();
     },
     onLoading: () => shell.showStatus({ status: 'loading', text: i18n.downloading }),
-    onIdle: () => refreshActiveHud(),
+    onIdle: () => {
+      refreshActiveHud();
+      if (deps.context.isAutoPlayEnabled() && atEnd()) autoPlay.stopAtEnd();
+    },
     onError: () => shell.showStatus({ status: 'error', text: i18n.loadFailed }),
   }, deps.context);
 
@@ -389,7 +400,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     const imageController = createReaderImageController(session, {
       getCurrentIndex: () => session.currentIndex,
       getActiveIndices: activeLogicalIndices,
-      getSlideContentState: index => pswp?.getSlideContentState(spreadLayout.spreadIndexForLogical(index)),
       onPhaseChange: (index, phase) => {
         const isActiveIndex = activeLogicalIndices().includes(index);
         if ((phase === 'error' || phase === 'loaded') && failures.setSourceFailed(index, phase === 'error')) {
@@ -429,7 +439,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       if (!pswp) return;
       const { foreground, retained } = getSpreadImageWindow(spreadLayout, pswp.currentIndex);
       prefetch.setWindow(session.currentIndex, travelDirection, foreground);
-      imageController.releaseOutside(retained);
+      imageController.updateWindow(retained, foreground);
     }
 
     function refreshSpreadLayout(
@@ -450,13 +460,14 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
         preferredLogicalIndex,
         refreshLogicalIndex,
       } = pendingLayoutRequest;
-      const previousKeys = spreadLayout.spreads.map(spread => spread.key).join('|');
+      const previous = spreadLayout.spreads;
       const next = calculateSpreadLayout(preferredLogicalIndex);
-      const nextKeys = next.spreads.map(spread => spread.key).join('|');
+      const changed = previous.length !== next.spreads.length
+        || previous.some((spread, index) => spread.key !== next.spreads[index].key);
       spreadLayout = next;
       const targetSpread = spreadLayout.spreadIndexForLogical(preferredLogicalIndex);
       if (targetSpread < 0) return;
-      if (previousKeys !== nextKeys) {
+      if (changed) {
         // Keep the PhotoSwipe root, shell, listeners, gestures and current
         // pixels alive. The driver remaps its three holders atomically and
         // patches compatible spread DOM in place, avoiding a full-screen flash.
@@ -475,7 +486,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       if (pswp.currentIndex !== targetSpread) {
         startReinitializing();
         try {
-          pswp.stopMotion();
           pswp.goTo(targetSpread);
           shell.update();
         } finally {
@@ -534,19 +544,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       refreshActiveHud = () => {};
       imageController.dispose();
     });
-    pswp.on('contentLoadImage', (e: any) => {
-      if (typeof e.content?.index === 'number') {
-        const logicalIndex = spreadLayout.logicalIndexForSpread(e.content.index);
-        if (logicalIndex >= 0) imageController.handleContentLoad(logicalIndex);
-      }
-    });
-    pswp.on('loadComplete', (e: any) => {
-      if (typeof e.content?.index === 'number') {
-        const logicalIndex = spreadLayout.logicalIndexForSpread(e.content.index);
-        if (logicalIndex >= 0) imageController.handleLoadComplete(logicalIndex, e.isError);
-      }
-    });
-
     pswp.on('numItems', (e) => {
       e.numItems = spreadLayout.spreads.length;
     });
@@ -572,7 +569,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       getCurrentIndex: () => pswp?.currentIndex ?? 0,
       isCurrentZoomed: () => pswp?.isCurrentZoomed() ?? false,
       goTo: index => pswp?.goTo(index),
-      stopMotion: () => pswp?.stopMotion(),
       getImageCount: () => spreadLayout.spreads.length,
       getPageLoadBehavior: index => getWheelPageLoadBehavior(
         spreadLayout.spreads[index]?.logicalIndices ?? [],
@@ -606,7 +602,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
         if (deps.context.isAutoPlayEnabled()) {
           // Reached the last image with no further page to load — stop instead
           // of leaving a timeout retrying a no-op next().
-          if (pswp.currentIndex >= spreadLayout.spreads.length - 1 && !deps.context.getNextUrl()) {
+          if (atEnd()) {
             autoPlay.stopAtEnd();
           } else {
             autoPlay.reset();
@@ -771,5 +767,12 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     close,
     isActive: () => isActive,
     warmupInitial,
+    onGalleryAppended() {
+      if (!isActive || isClosing) return;
+      syncImages();
+      if (deps.context.isAutoPlayEnabled() && atEnd()) autoPlay.stopAtEnd();
+      refreshActiveLayout();
+      pagination.checkNearEnd();
+    },
   };
 }

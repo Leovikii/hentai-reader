@@ -228,16 +228,6 @@ class PhotoSwipeDriver implements ReaderDriver {
       ));
   }
 
-  stopMotion(): void {
-    (this.instance as any).mainScroll?.stop?.();
-  }
-
-  getSlideContentState(index: number): string | undefined {
-    const instance = this.instance as any;
-    const slide = instance.slides?.[index] ?? instance.getSlideByIndex?.(index);
-    return slide?.content?.state;
-  }
-
   isCurrentContentLoaded(): boolean {
     const instance = this.instance as any;
     const holders: any[] = instance.mainScroll?.itemHolders ?? [];
@@ -338,6 +328,15 @@ class PhotoSwipeDriver implements ReaderDriver {
   }): () => void {
     const root = this.instance.element;
     if (!root) return () => {};
+    const onKey = ({ originalEvent: event }: { originalEvent: KeyboardEvent }) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+          || !this.isCurrentAtInitialZoom()) return;
+      // PhotoSwipe handles movement inside the loaded range. At a boundary the
+      // same direction should request another batch, just like a swipe.
+      if (event.key === 'ArrowLeft') options.onBackward();
+      if (event.key === 'ArrowRight') options.onForward();
+    };
+    this.instance.on('keydown', onKey);
     let touchStartX = 0;
     let touchStartY = 0;
     const onStart = (event: TouchEvent) => {
@@ -356,6 +355,7 @@ class PhotoSwipeDriver implements ReaderDriver {
     root.addEventListener('touchstart', onStart, { passive: true });
     root.addEventListener('touchend', onEnd, { passive: true });
     return () => {
+      this.instance.off('keydown', onKey);
       root.removeEventListener('touchstart', onStart);
       root.removeEventListener('touchend', onEnd);
     };

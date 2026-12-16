@@ -124,13 +124,12 @@ export function createPrefetchController(
     }
   }
 
-  function networkAllowsExtraWarmup(): boolean {
+  function warmupLimit(): number {
     const connection = (navigator as Navigator & {
       connection?: { effectiveType?: string; saveData?: boolean };
     }).connection;
-    return !connection?.saveData
-      && connection?.effectiveType !== 'slow-2g'
-      && connection?.effectiveType !== '2g';
+    if (document.visibilityState === 'hidden' || connection?.saveData) return 0;
+    return connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g' ? 1 : 3;
   }
 
   function setWindow(center: number, direction: 1 | -1, active: readonly number[]): void {
@@ -163,8 +162,10 @@ export function createPrefetchController(
     if (jumped) cancelImagePrefetch(wanted);
     lastCenter = center;
 
+    // Consume each URL once so idle work cannot restart exhausted foreground retries.
     const current = active.map(index => {
       const url = urlAt(index);
+      if (url) wanted.delete(url);
       return url && ensureDownload(url, {
         intent: 'foreground',
         priority: LOAD_PRIORITY.foreground,
@@ -174,6 +175,7 @@ export function createPrefetchController(
     const nextIndex = center + direction;
     const nextUrl = urlAt(nextIndex);
     if (nextUrl && !active.includes(nextIndex)) {
+      wanted.delete(nextUrl);
       ensureDownload(nextUrl, {
         intent: 'neighbor',
         priority: LOAD_PRIORITY.foreground - 1,
@@ -187,28 +189,24 @@ export function createPrefetchController(
       if (generation !== currentGeneration) return;
       for (const distance of [2, 3]) {
         const stagedUrl = urlAt(center + direction * distance);
-        if (stagedUrl && wanted.has(stagedUrl)) ensureDownload(stagedUrl);
+        if (stagedUrl && wanted.delete(stagedUrl)) ensureDownload(stagedUrl);
       }
       scheduleIdleStage(() => {
         if (generation !== currentGeneration) return;
-        for (const index of indices) {
-          const url = urlAt(index);
-          if (url) ensureDownload(url);
-        }
+        for (const url of wanted) ensureDownload(url);
       });
     });
   }
 
   function warmup(indices: number[]): void {
-    const [first, second, ...rest] = indices;
+    const [first, second, ...rest] = indices.slice(0, warmupLimit());
     const firstUrl = first === undefined ? undefined : urlAt(first);
     if (firstUrl) ensureDownload(firstUrl);
-    if (networkAllowsExtraWarmup()) {
-      const secondUrl = second === undefined ? undefined : urlAt(second);
-      if (secondUrl) ensureDownload(secondUrl);
-    }
+    const secondUrl = second === undefined ? undefined : urlAt(second);
+    if (secondUrl) ensureDownload(secondUrl);
     if (rest.length > 0) {
       scheduleIdleStage(() => {
+        if (warmupLimit() < 3) return;
         for (const index of rest) {
           const url = urlAt(index);
           if (url) ensureDownload(url);

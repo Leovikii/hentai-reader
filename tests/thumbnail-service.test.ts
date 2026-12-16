@@ -2,7 +2,7 @@ import { createThumbnailSourceLoader } from '../src/reader/shell/thumbnail-panel
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { GalleryItem } from '../src/core/gallery.ts';
-import { createThumbnailPlan } from '../src/services/thumbnail-service.ts';
+import { createThumbnailPlan, thumbnailSize } from '../src/services/thumbnail-service.ts';
 
 const item = (key: string, preview: GalleryItem['preview']): GalleryItem => ({
   key,
@@ -13,7 +13,6 @@ const item = (key: string, preview: GalleryItem['preview']): GalleryItem => ({
 test('prefers cheap URL and sprite previews even when a full image is loaded', () => {
   assert.deepEqual(createThumbnailPlan(item('url', { kind: 'url', src: 'thumb' }), 'full'), {
     src: 'thumb',
-    requestFullImage: false,
   });
   assert.deepEqual(createThumbnailPlan(item('sprite', {
     kind: 'sprite',
@@ -22,17 +21,13 @@ test('prefers cheap URL and sprite previews even when a full image is loaded', (
   }), 'full'), {
     src: 'sheet',
     crop: { x: 10, y: 20, width: 30, height: 40 },
-    requestFullImage: false,
   });
 });
 
 test('uses a loaded full image only when no cheap preview exists', () => {
-  assert.deepEqual(createThumbnailPlan(item('none', { kind: 'none' })), {
-    requestFullImage: true,
-  });
+  assert.deepEqual(createThumbnailPlan(item('none', { kind: 'none' })), {});
   assert.deepEqual(createThumbnailPlan(item('none', { kind: 'none' }), 'decoded'), {
     src: 'decoded',
-    requestFullImage: false,
   });
 });
 
@@ -53,4 +48,13 @@ test('sprite crops share one pending image and failures allow a fresh request', 
   const retry = load('sheet');
   images[2].onload!(new Event('load'));
   assert.equal(await retry, images[2]);
+});
+
+test('caps long strips and total canvas pixels without enlarging small sprites', () => {
+  for (const [w, h] of [[300, 6000], [1000, 50000], [10, 90000], [2000, 3000]]) {
+    const size = thumbnailSize(w, h);
+    assert.ok(size.width * size.height <= 135000 && size.height <= 2048);
+    assert.ok(Math.abs(size.width - size.height * w / h) <= 1);
+  }
+  assert.deepEqual(thumbnailSize(120, 180), { width: 120, height: 180 });
 });

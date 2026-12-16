@@ -97,10 +97,6 @@ export class GalleryPageLoader {
     });
   }
 
-  hasLoaded(url: string): boolean {
-    return this.loadedUrls.has(url);
-  }
-
   private markLoaded(...urls: string[]): void {
     for (const url of urls) {
       if (url) this.loadedUrls.add(url);

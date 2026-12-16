@@ -23,7 +23,7 @@ function setErrorState(
           <line x1="12" y1="8" x2="12" y2="12"></line>
           <line x1="12" y1="16" x2="12.01" y2="16"></line>
         </svg>
-        <div style="font-size: 15px; color: #fff; font-weight: 500; letter-spacing: 0.5px;">Load Failed</div>
+        <div style="font-size: 15px; color: #fff; font-weight: 500; letter-spacing: 0.5px;">${i18n.loadFailed}</div>
       </div>
       <div style="font-size: 14px; color: rgba(255, 255, 255, 0.5); font-family: monospace; letter-spacing: 1px;">P${pIndex}-${index + 1}</div>
     </div>
@@ -33,6 +33,7 @@ function setErrorState(
 let lazyLoadObserver: IntersectionObserver | null = null;
 const placeholderLeases = new WeakMap<HTMLElement, ImageLoadLease>();
 const pendingPlaceholders = new Set<HTMLElement>();
+let visibleLoadObserver: IntersectionObserver | null = null;
 let pendingLoadObserver: IntersectionObserver | null = null;
 const imageElementLeases = new WeakMap<HTMLElement, ImageLoadLease>();
 const ownedPlaceholders = new WeakMap<HTMLElement, HTMLElement>();
@@ -47,11 +48,13 @@ function stopObservingPendingLoad(
 ): void {
   if (placeholderLeases.get(placeholder) !== lease) return;
   pendingLoadObserver?.unobserve(placeholder);
+  visibleLoadObserver?.unobserve(placeholder);
   pendingPlaceholders.delete(placeholder);
 }
 
 function cancelPendingLoad(placeholder: HTMLElement, reobserve: boolean): void {
   const lease = placeholderLeases.get(placeholder);
+  visibleLoadObserver?.unobserve(placeholder);
   pendingLoadObserver?.unobserve(placeholder);
   pendingPlaceholders.delete(placeholder);
   if (!lease) return;
@@ -100,6 +103,9 @@ function restoreOwnedImage(image: HTMLElement): void {
   if (!placeholder || !lease || !image.parentNode) {
     ownedImageObserver?.unobserve(image);
     ownedImages.delete(image);
+    imageElementLeases.delete(image);
+    ownedPlaceholders.delete(image);
+    lease?.release();
     return;
   }
   delete placeholder.dataset.lazyLoaded;
@@ -139,7 +145,19 @@ function scheduleAutomaticRetry(placeholder: HTMLElement, pIndex: number, index:
   delete placeholder.dataset.isFetching;
   setErrorState(placeholder, pIndex, index);
   const attempts = parseInt(placeholder.dataset.autoRetryAttempts || '0', 10);
-  if (attempts >= 1) return;
+  if (attempts >= 1) {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'hr-image-retry';
+    retry.textContent = i18n.retry;
+    retry.onclick = event => {
+      event.stopPropagation();
+      delete placeholder.dataset.autoRetryAttempts;
+      loadPlaceholderImage(placeholder);
+    };
+    placeholder.append(retry);
+    return;
+  }
   placeholder.dataset.autoRetryAttempts = String(attempts + 1);
 
   setTimeout(() => {
@@ -158,6 +176,10 @@ function loadPlaceholderImage(placeholder: HTMLElement, rect = placeholder.getBo
   if (placeholder.dataset.isFetching === 'true') {
     return;
   }
+  if (placeholder.classList.contains('error')) {
+    placeholder.className = 'r-ph sp-placeholder loading';
+    placeholder.textContent = i18n.loading;
+  }
   placeholder.dataset.isFetching = 'true';
   placeholder.dataset.lazyLoaded = 'true';
 
@@ -175,6 +197,20 @@ function loadPlaceholderImage(placeholder: HTMLElement, rect = placeholder.getBo
   });
   placeholderLeases.set(placeholder, lease);
   observePendingLoad(placeholder);
+  if (!inViewport) {
+    visibleLoadObserver ??= new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const target = entry.target as HTMLElement;
+        visibleLoadObserver?.unobserve(target);
+        const pending = placeholderLeases.get(target);
+        if (!pending) continue;
+        // Promote the shared task without dropping the lease that owns its DOM callbacks.
+        acquireImage(pending.url, { intent: 'foreground', priority: LOAD_PRIORITY.foreground }).release();
+      }
+    });
+    visibleLoadObserver.observe(placeholder);
+  }
 
   lease.result.then(asset => {
     if (placeholderLeases.get(placeholder) !== lease) return;
@@ -192,11 +228,6 @@ function loadPlaceholderImage(placeholder: HTMLElement, rect = placeholder.getBo
     img.dataset.viewerUrl = url;
     if (placeholder.dataset.itemKey) img.dataset.itemKey = placeholder.dataset.itemKey;
     img.dataset.realSrc = asset.src;
-    if (placeholder.dataset.thumb) img.dataset.thumbSrc = placeholder.dataset.thumb;
-    if (placeholder.dataset.thumbW) img.dataset.thumbW = placeholder.dataset.thumbW;
-    if (placeholder.dataset.thumbH) img.dataset.thumbH = placeholder.dataset.thumbH;
-    if (placeholder.dataset.thumbX !== undefined) img.dataset.thumbX = placeholder.dataset.thumbX;
-    if (placeholder.dataset.thumbY !== undefined) img.dataset.thumbY = placeholder.dataset.thumbY;
 
     applyKnownImageGeometry(img, asset);
     img.onload = () => {
@@ -219,7 +250,6 @@ function loadPlaceholderImage(placeholder: HTMLElement, rect = placeholder.getBo
     img.src = asset.src;
     placeholder.parentNode?.replaceChild(img, placeholder);
     if (asset.ownsObjectUrl) {
-      img.dataset.ownsObjectUrl = 'true';
       img.dataset.naturalWidth = String(asset.width);
       img.dataset.naturalHeight = String(asset.height);
       placeholderLeases.delete(placeholder);
@@ -288,14 +318,10 @@ export function resumeLazyLoad(): void {
   });
 }
 
-export function processBatch(items: GalleryItem[], pIndex: number, container?: HTMLElement, prepend = false, pageUrl?: string): void {
+export function processBatch(items: GalleryItem[], pIndex: number, container?: HTMLElement, prepend = false): void {
   const batchDiv = document.createElement('div');
   batchDiv.className = 'hr-page-batch';
-  if (pageUrl) {
-    batchDiv.dataset.pageUrl = pageUrl;
-  }
   const fragment = document.createDocumentFragment();
-
 
   if (store.settings.scrollMode) initLazyLoad();
 
@@ -318,39 +344,25 @@ export function processBatch(items: GalleryItem[], pIndex: number, container?: H
     if (item.dimensions) {
       applyKnownImageGeometry(placeholder, item.dimensions);
     }
-    if (item.preview.kind === 'url') {
-      placeholder.dataset.thumb = item.preview.src;
-      if (item.preview.size) {
-        placeholder.dataset.thumbW = String(item.preview.size.width);
-        placeholder.dataset.thumbH = String(item.preview.size.height);
-      }
-    } else if (item.preview.kind === 'sprite') {
-      placeholder.dataset.thumb = item.preview.src;
-      placeholder.dataset.thumbW = String(item.preview.crop.width);
-      placeholder.dataset.thumbH = String(item.preview.crop.height);
-      placeholder.dataset.thumbX = String(item.preview.crop.x);
-      placeholder.dataset.thumbY = String(item.preview.crop.y);
-    }
 
+    if (!store.settings.scrollMode) {
+      fragment.appendChild(placeholder);
+      return;
+    }
     placeholder.innerHTML = `
       <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translateY(-20px);">
         <div style="display: flex; align-items: center; gap: 10px; background: rgba(20, 20, 20, 0.8); border: 1px solid rgba(255, 255, 255, 0.1); padding: 10px 20px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); backdrop-filter: blur(8px); margin-bottom: 16px;">
           <svg class="hr-spinner" style="color: #F596AA; width: 20px; height: 20px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
             <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
           </svg>
-          <div style="font-size: 15px; color: #f3f4f6; font-weight: 500; letter-spacing: 0.5px;">Loading...</div>
+          <div style="font-size: 15px; color: #f3f4f6; font-weight: 500; letter-spacing: 0.5px;">${i18n.loading}</div>
         </div>
         <div style="font-size: 14px; color: rgba(255, 255, 255, 0.5); font-family: monospace; letter-spacing: 1px;">P${pIndex}-${index + 1}</div>
       </div>
     `;
     fragment.appendChild(placeholder);
 
-    // Scroll mode lazy-loads via the observer as placeholders scroll into view.
-    // Non-scroll mode shows images only through the reader (PhotoSwipe), which
-    // resolves the current slide + directional neighbours on demand, so these
-    // placeholders need no eager network work — that just bursts the limiter.
-    if (store.settings.scrollMode
-        && !document.documentElement.classList.contains('hr-reader-open')) {
+    if (!document.documentElement.classList.contains('hr-reader-open')) {
       lazyLoadObserver?.observe(placeholder);
     }
   });
@@ -365,7 +377,7 @@ export function processBatch(items: GalleryItem[], pIndex: number, container?: H
   }
 }
 
-export function setupAutoScroll(pageLoader: GalleryPageLoader): () => void {
+export function setupAutoScroll(pageLoader: GalleryPageLoader, onAppended?: () => void): () => void {
   const scrollSent = document.createElement('div');
   document.body.appendChild(scrollSent);
 
@@ -394,6 +406,7 @@ export function setupAutoScroll(pageLoader: GalleryPageLoader): () => void {
     const requestedUrl = store.nextUrl;
     store.isFetching = true;
     hideError();
+    let appended = false;
     try {
       const page = await pageLoader.loadPage(requestedUrl);
       if (!page) {
@@ -402,8 +415,9 @@ export function setupAutoScroll(pageLoader: GalleryPageLoader): () => void {
         return;
       }
       store.currPage++;
-      processBatch(page.items, store.currPage, store.activeAdapter?.getContainer() || document.querySelector('.scroll-mode .entry-content, .scroll-mode .wp-block-post-content, .scroll-mode .post-content') as HTMLElement || document.body, false, page.pageUrl);
+      processBatch(page.items, store.currPage, store.activeAdapter?.getContainer() || document.querySelector('.scroll-mode .entry-content, .scroll-mode .wp-block-post-content, .scroll-mode .post-content') as HTMLElement || document.body);
       store.nextUrl = page.nextUrl;
+      appended = true;
       if (!store.nextUrl) pageObs.disconnect();
     } catch (err) {
       if (err instanceof EmptyGalleryPageError) {
@@ -415,6 +429,7 @@ export function setupAutoScroll(pageLoader: GalleryPageLoader): () => void {
       }
     } finally {
       store.isFetching = false;
+      if (appended || !store.nextUrl) onAppended?.();
     }
   }
 

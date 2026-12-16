@@ -25,7 +25,6 @@ export interface GalleryItem {
 
 export interface GalleryPosition {
   startIndex: number;
-  totalItems?: number;
   pageSize?: number;
 }
 

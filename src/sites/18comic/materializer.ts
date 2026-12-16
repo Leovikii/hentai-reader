@@ -87,7 +87,10 @@ export async function materialize18ComicImage(
   const segments = deps.getSegmentCount(aid, imageId);
   if (!segments) throw new Error('18comic segment count is unavailable');
   // Avoid fetching and decoding sources that do not require rearrangement.
-  if (segments <= 1) return { src: resolved.src };
+  if (segments <= 1) {
+    const { materializeData: _unused, ...direct } = resolved;
+    return direct;
+  }
 
   const sourceBlob = await deps.fetchBlob(resolved.src, signal);
   if (signal.aborted) throw new DOMException('Materialization cancelled', 'AbortError');

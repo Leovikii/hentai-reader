@@ -1,5 +1,5 @@
 import type { SiteAdapter } from '../../core/site-adapter';
-import { extract4KHDImages, get4KHDNextUrl, get4KHDPrevUrl } from './gallery';
+import { get4KHDPageNumber, extract4KHDImages, get4KHDNextUrl, get4KHDPrevUrl } from './gallery';
 
 const parser = new DOMParser();
 
@@ -12,31 +12,20 @@ export const FourKHDAdapter: SiteAdapter = {
   },
 
   async loadInitialPage(doc: Document, url: string) {
-    const items = extract4KHDImages(doc);
-    
-    // For 4KHD, we might not know the absolute total pages up front without parsing them all,
-    // so we set a default high number or rely on infinite scroll stopping when nextUrl is null.
-    // For now we just default to 1, and the store will keep accumulating as we fetch pages.
-    const totalPage = 1; 
-
-    const pageBox = doc.querySelector('.page-link-box, .pagination, .nav-links, .nav-previous');
-    let currentPageNum = 1;
-    if (pageBox) {
-      const current = pageBox.querySelector('.current, .active') || Array.from(pageBox.querySelectorAll('span')).find(s => !s.querySelector('a'));
-      if (current) {
-        currentPageNum = parseInt(current.textContent || '1', 10);
-        if (isNaN(currentPageNum)) currentPageNum = 1;
-      }
-    }
-    
-    const perPage = items.length > 0 ? items.length : 20;
+    const currentPageNum = get4KHDPageNumber(doc);
+    const items = extract4KHDImages(doc, currentPageNum);
+    const nextUrl = get4KHDNextUrl(doc, url);
+    // Numbered galleries use 20 images per full batch. The terminal batch
+    // alone cannot tell us the size of its predecessors.
+    const perPage = currentPageNum > 1 && !nextUrl
+      ? Math.max(20, items.length)
+      : items.length || 20;
 
     return {
       pageUrl: url,
       items,
-      nextUrl: get4KHDNextUrl(doc, url),
+      nextUrl,
       prevUrl: get4KHDPrevUrl(doc, url),
-      totalPages: totalPage,
       position: {
         startIndex: (currentPageNum - 1) * perPage,
         pageSize: perPage,
@@ -47,7 +36,7 @@ export const FourKHDAdapter: SiteAdapter = {
   async resolveImage(url: string) {
     // 4KHD already provides direct image links in its gallery pages.
     // We just return it directly. No extra fetching needed!
-    return { src: url };
+    return { src: url, loadTimeoutMs: 30_000 };
   },
 
   async loadPage(url: string, signal?: AbortSignal) {

@@ -103,7 +103,7 @@ test('does not fetch or decode an 18comic source that needs no rearrangement', a
   let decoded = 0;
   const resolved = resolve18ComicSource('https://cdn.example/12345.webp?18aid=900&18scid=800');
   const result = await materialize18ComicImage(
-    resolved,
+    { ...resolved, loadTimeoutMs: 20_000 },
     new AbortController().signal,
     {
       fetchBlob: async () => { fetched++; return new Blob(); },
@@ -120,7 +120,7 @@ test('does not fetch or decode an 18comic source that needs no rearrangement', a
     },
   );
 
-  assert.deepEqual(result, { src: 'https://cdn.example/12345.webp' });
+  assert.deepEqual(result, { src: 'https://cdn.example/12345.webp', loadTimeoutMs: 20_000 });
   assert.equal(fetched, 0);
   assert.equal(decoded, 0);
 });

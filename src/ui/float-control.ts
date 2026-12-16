@@ -75,6 +75,8 @@ export function createFloatControl(readerHandle: ReaderHandle): () => void {
   // Sync button icons
   const unsubscribeReaderMode = store.on('readerModeChanged', () => {
     modeBtn.innerHTML = readerHandle.isActive() ? svgScroll : svgReader;
+    modeBtn.title = readerHandle.isActive() ? i18n.exitReader : i18n.readerMode;
+    modeBtn.setAttribute('aria-label', modeBtn.title);
     updateTopBtn();
   });
 
@@ -206,6 +208,7 @@ export function createFloatControl(readerHandle: ReaderHandle): () => void {
   return () => {
     unsubscribeReaderMode();
     unsubscribeSettings();
+    if (settings.isOpen()) settings.hide();
     settings.getContainerElement().remove();
     floatControl.remove();
   };

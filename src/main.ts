@@ -26,9 +26,7 @@ import { GalleryPageLoader } from './core/gallery-page-loader';
     rollbacks.push(initViewportScale());
 
     store.imageOffset = initialPage.position?.startIndex ?? 0;
-    store.perPage = initialPage.position?.pageSize
-      ?? initialPage.items.length
-      ?? 20;
+    store.perPage = initialPage.position?.pageSize ?? initialPage.items.length;
     store.nextUrl = initialPage.nextUrl;
     store.prevUrl = initialPage.prevUrl;
 
@@ -37,7 +35,6 @@ import { GalleryPageLoader } from './core/gallery-page-loader';
     }
 
     let container = adapter.getContainer();
-    const originalContainerHtml = container?.innerHTML;
 
     if (store.settings.scrollMode) {
       document.documentElement.classList.add('scroll-mode');
@@ -50,25 +47,26 @@ import { GalleryPageLoader } from './core/gallery-page-loader';
         document.body.appendChild(container);
         rollbacks.push(() => container?.remove());
       } else {
-        rollbacks.push(() => {
-          if (container && originalContainerHtml !== undefined) container.innerHTML = originalContainerHtml;
-        });
+        const originalNodes = Array.from(container.childNodes);
+        rollbacks.push(() => container?.replaceChildren(...originalNodes));
       }
       container.innerHTML = '';
-      processBatch(initialPage.items, store.currPage, container, false, initialPage.pageUrl);
-      rollbacks.push(setupAutoScroll(pageLoader));
+      processBatch(initialPage.items, store.currPage, container);
     } else {
       const hiddenBox = document.createElement('div');
       hiddenBox.id = 'gdt-hidden';
       hiddenBox.style.display = 'none';
       document.body.appendChild(hiddenBox);
       rollbacks.push(() => hiddenBox.remove());
-      processBatch(initialPage.items, store.currPage, hiddenBox, false, initialPage.pageUrl);
+      processBatch(initialPage.items, store.currPage, hiddenBox);
     }
 
   // Initialize single page mode
     const readerHandle = createReader(pageLoader);
 
+    if (store.settings.scrollMode) {
+      rollbacks.push(setupAutoScroll(pageLoader, readerHandle.onGalleryAppended));
+    }
     rollbacks.push(createFloatControl(readerHandle));
     rollbacks.push(setupHoverPreview(readerHandle));
 
@@ -91,6 +89,7 @@ import { GalleryPageLoader } from './core/gallery-page-loader';
     document.body.addEventListener('click', (e) => {
       if (!store.settings.clickToEnterReader || !store.settings.scrollMode || readerHandle.isActive()) return;
       const target = e.target as HTMLElement;
+      if (target.closest('.hr-image-retry')) return;
       const imgTarget = target.closest('.r-img, .r-ph');
       if (imgTarget) {
         e.preventDefault();

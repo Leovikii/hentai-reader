@@ -2,8 +2,9 @@ const isZH = navigator.language.toLowerCase().includes('zh');
 
 export const i18n = {
   // Float Control tooltips
+  loading: isZH ? '加载中...' : 'Loading...',
+  exitReader: isZH ? '退出阅读器' : 'Exit Reader',
   readerMode: isZH ? '阅读器模式' : 'Reader Mode',
-  autoPlay: isZH ? '自动翻页' : 'Auto Play',
   settings: isZH ? '设置' : 'Settings',
   backToTop: isZH ? '回到顶部' : 'Back to Top',
   play: isZH ? '播放' : 'Play',

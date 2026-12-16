@@ -61,7 +61,7 @@ test('normalizes 4KHD direct and thumbnail URLs without carrying full-image quer
   ]));
 
   assert.deepEqual(items, [{
-    key: 'https://img.4khd.com/w2500-h2500-rw/path/image.jpg',
+    key: '1:0:https://img.4khd.com/w2500-h2500-rw/path/image.jpg',
     viewerUrl: 'https://img.4khd.com/w2500-h2500-rw/path/image.jpg',
     preview: {
       kind: 'url',
@@ -80,4 +80,12 @@ test('prefers numeric 4KHD pagination neighbours and never returns the current U
 
   assert.equal(get4KHDPrevUrl(doc, currentUrl), 'https://4khd.com/gallery/page/1');
   assert.equal(get4KHDNextUrl(doc, currentUrl), 'https://4khd.com/gallery/page/3');
+});
+
+test('4KHD repeated images have independent page identities with shared downloads', () => {
+  const doc = galleryDocument([{ src: 'https://a/img.jpg?v=1' }, { src: 'https://a/img.jpg?v=2' }]);
+  const first = extract4KHDImages(doc, 1);
+  const second = extract4KHDImages(doc, 2);
+  assert.equal(new Set([...first, ...second].map(item => item.key)).size, 4);
+  assert.equal(first[0].viewerUrl, second[1].viewerUrl);
 });

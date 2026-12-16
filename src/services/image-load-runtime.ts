@@ -106,10 +106,6 @@ export function getImageDimensionsHint(url: string) {
   return imageLoadService.getDimensionsHint(url);
 }
 
-export function getLatestCachedImage() {
-  return imageLoadService.getLatestCached();
-}
-
 export function cancelImagePrefetch(keepUrls: Set<string>) {
   store.activeAdapter?.imageRequestQueue?.cancelPrefetch?.(keepUrls);
 }

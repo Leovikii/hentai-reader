@@ -32,68 +32,45 @@ export function createReaderPaginationController(
   function checkNearEnd(): void {
     if (!context.getNextUrl() || context.isPageFetching()) return;
     const remainingImages = session.imageCount - session.currentIndex;
-    if (remainingImages <= READER_PREFETCH.ahead) loadNext();
+    if (remainingImages <= READER_PREFETCH.ahead) void load('next');
   }
 
-  function loadNext(): void {
-    const requestedUrl = context.getNextUrl();
-    if (!requestedUrl || context.isPageFetching()) return;
-    let shouldContinue = false;
+  async function load(direction: PaginationDirection): Promise<void> {
+    const forward = direction === 'next';
+    const url = forward ? context.getNextUrl() : context.getPrevUrl();
+    if (!url || context.isPageFetching()) return;
     context.setPageFetching(true);
-    deps.onLoading('next');
-
-    deps.pageLoader.loadPage(requestedUrl).then(page => {
+    try {
+      deps.onLoading(direction);
+      const page = await deps.pageLoader.loadPage(url).catch(error => {
+        if (error instanceof EmptyGalleryPageError) return null;
+        throw error;
+      });
       if (!page) {
-        context.setNextUrl(null);
+        if (forward) context.setNextUrl(null);
+        else context.setPrevUrl(null);
         deps.onIdle();
         return;
       }
-      deps.appendPage(page);
+      if (forward) deps.appendPage(page);
+      else deps.prependPage(page);
       deps.syncImages();
-      deps.onPageAdded('next');
+      if (!forward) deps.afterPrepend(page.items.length);
+      deps.onPageAdded(direction);
       deps.onIdle();
-      shouldContinue = true;
-    }).catch(err => {
-      if (err instanceof EmptyGalleryPageError) {
-        context.setNextUrl(null);
-        deps.onIdle();
-        return;
-      }
-      console.error('[Single Page] Load failed', err);
-      deps.onError('next');
-    }).finally(() => {
+    } catch (error) {
+      console.error('[Single Page] Load failed', direction, error);
+      deps.onError(direction);
+      return;
+    } finally {
       context.setPageFetching(false);
-      if (shouldContinue) checkNearEnd();
-    });
+    }
+    if (forward) checkNearEnd();
   }
 
-  function loadPrev(): void {
-    const requestedUrl = context.getPrevUrl();
-    if (!requestedUrl || context.isPageFetching()) return;
-    context.setPageFetching(true);
-    deps.onLoading('prev');
-
-    deps.pageLoader.loadPage(requestedUrl).then(page => {
-      if (!page) {
-        context.setPrevUrl(null);
-        deps.onIdle();
-        return;
-      }
-      deps.prependPage(page);
-      deps.syncImages();
-      deps.afterPrepend(page.items.length);
-      deps.onPageAdded('prev');
-      deps.onIdle();
-    }).catch(err => {
-      if (err instanceof EmptyGalleryPageError) {
-        context.setPrevUrl(null);
-        deps.onIdle();
-        return;
-      }
-      console.error('[Single Page] Load prev failed', err);
-      deps.onError('prev');
-    }).finally(() => { context.setPageFetching(false); });
-  }
-
-  return { loadNext, loadPrev, checkNearEnd };
+  return {
+    loadNext: () => load('next'),
+    loadPrev: () => load('prev'),
+    checkNearEnd,
+  };
 }
