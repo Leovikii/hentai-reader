@@ -1,6 +1,6 @@
 # 当前架构与兼容性基线
 
-状态：当前工作树为 v3.4.2，已发布基线为 v3.4.1，当前活动开发计划见 [v3.4.2 计划](v3.4.2-plan.md)。
+已发布基线为 [v3.4.2](https://github.com/Leovikii/hentai-reader/releases/tag/v3.4.2)。
 
 ## 总体原则
 
@@ -242,6 +242,8 @@ viewer URL
 ## 验证要求
 
 开发、测试和构建仅支持 Node.js 26 及以上，CI 使用 Node.js 26。首次安装执行 `npm ci`。浏览器运行用户脚本无需 Node.js。
+
+CI 的只读构建保留 main 分支保护要求的 `build-and-release` 检查名。仅 main 推送且版本标签不存在时，独立的发布任务才以写权限上传已验收产物。
 
 每轮实现至少执行：
 
