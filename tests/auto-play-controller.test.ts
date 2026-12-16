@@ -68,3 +68,23 @@ test('autoplay waits once for loading and then advances without permanent blocki
     globalThis.clearTimeout = originalClearTimeout;
   }
 });
+
+test('autoplay stops on terminal start and on a late empty page without navigating', () => {
+  let enabled = true;
+  let end = true;
+  const context = {
+    isAutoPlayEnabled: () => enabled,
+    setAutoPlayEnabled: (value: boolean) => { enabled = value; },
+    getAutoPlayInterval: () => 1000,
+  } as ReaderAppContext;
+  const controller = createAutoPlay(() => assert.fail('terminal navigation'), () => true, context, () => end);
+  controller.start();
+  assert.equal(enabled, false);
+  enabled = true;
+  end = false;
+  controller.start();
+  assert.equal(enabled, true);
+  end = true;
+  controller.reset();
+  assert.equal(enabled, false);
+});

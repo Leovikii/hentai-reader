@@ -35,7 +35,7 @@ function limitedFetch(
     fresh?: boolean;
     timeoutMs?: number;
   } = {},
-): Promise<Response> {
+): Promise<string> {
   return requestLimiter.run(
     async () => {
       const request = async (signal?: AbortSignal) => {
@@ -43,8 +43,12 @@ function limitedFetch(
           signal,
           ...(options.fresh ? { cache: 'no-store' as RequestCache } : {}),
         });
-        enforceRateLimit(response);
-        return response;
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => {});
+          enforceRateLimit(response);
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.text();
       };
       // Keep the gallery page signal connected during response.text() as well.
       if (!options.timeoutMs) return request(options.signal);
@@ -101,16 +105,14 @@ export const EHentaiAdapter: SiteAdapter = {
     const loadTimeoutMs = context.priority >= LOAD_PRIORITY.foreground - 10
       ? REQUEST_POLICY.foregroundLoadTimeoutMs
       : REQUEST_POLICY.backgroundLoadTimeoutMs;
-    const response = await limitedFetch(buildEHentaiViewerUrl(url, context.retryToken), {
+    const html = await limitedFetch(buildEHentaiViewerUrl(url, context.retryToken), {
       priority: context.priority,
       key: url,
       signal: context.signal,
       fresh: context.force || !!context.retryToken,
       timeoutMs: loadTimeoutMs,
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-    const html = await response.text();
     const doc = parseDocument(html);
     const viewer = parseEHentaiViewer(doc);
     if (!viewer) throw new Error('Image not found');
@@ -123,9 +125,7 @@ export const EHentaiAdapter: SiteAdapter = {
   },
 
   async loadPage(url: string, signal?: AbortSignal) {
-    const response = await limitedFetch(url, { priority: PAGE_FETCH_PRIORITY, key: url, signal });
-    if (!response.ok) throw new Error('Failed to fetch page');
-    const html = await response.text();
+    const html = await limitedFetch(url, { priority: PAGE_FETCH_PRIORITY, key: url, signal });
     const doc = parseDocument(html);
     return {
       pageUrl: url,

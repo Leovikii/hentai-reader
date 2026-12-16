@@ -124,3 +124,18 @@ html.hr-reader-open .hr-page-batch {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
+
+.r-ph .hr-image-retry {
+  padding: 8px 20px;
+  color: #fff;
+  background: #8a3449;
+  border: 1px solid #f596aa;
+  border-radius: 20px;
+  font: 600 15px/1.5 sans-serif;
+  cursor: pointer;
+}
+
+.r-ph .hr-image-retry:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}

@@ -14,7 +14,6 @@ function extractChapterItems(
   doc: Document,
   pageUrl: string,
   useUnsafeFallback: boolean,
-  suppressNativeDecode: boolean,
 ): GalleryItem[] {
   const { aid, scrambleId } = get18ComicChapterMetadata(doc, useUnsafeFallback ? {
     aid: unsafeWindow.aid == null ? '' : String(unsafeWindow.aid),
@@ -38,24 +37,6 @@ function extractChapterItems(
     if (!seenUrls.has(viewerUrl)) {
       seenUrls.add(viewerUrl);
       items.push({ key: viewerUrl, viewerUrl, preview: { kind: 'none' } });
-    }
-
-    if (suppressNativeDecode) {
-      try {
-        image.getBoundingClientRect = () => ({
-          top: 999999,
-          left: 0,
-          right: 0,
-          bottom: 999999,
-          width: 0,
-          height: 0,
-          x: 0,
-          y: 0,
-          toJSON: () => {},
-        });
-      } catch {
-        // Some site-created elements expose a non-writable method.
-      }
     }
   });
   return items;
@@ -97,7 +78,7 @@ export const Comic18Adapter: SiteAdapter = {
   async loadInitialPage(doc: Document, pageUrl: string) {
     return {
       pageUrl,
-      items: extractChapterItems(doc, pageUrl, true, true),
+      items: extractChapterItems(doc, pageUrl, true),
       nextUrl: getNextUrl(doc),
       prevUrl: getPrevUrl(doc),
     };
@@ -110,7 +91,7 @@ export const Comic18Adapter: SiteAdapter = {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     return {
       pageUrl: url,
-      items: extractChapterItems(doc, url, false, false),
+      items: extractChapterItems(doc, url, false),
       nextUrl: getNextUrl(doc),
       prevUrl: getPrevUrl(doc),
     };
@@ -133,18 +114,19 @@ export const Comic18Adapter: SiteAdapter = {
   },
 
   getContainer() {
-    return document.querySelector('.scramble-page') || document.body;
+    return document.querySelector('.scramble-page');
   },
 
   hideOriginalElements() {
     const pages = Array.from(document.querySelectorAll('.scramble-page'));
+    if (!pages.length) return;
     const removed = [
       ...pages.slice(1),
       ...Array.from(document.querySelectorAll('.owl-carousel')),
     ].map(element => ({ element, parent: element.parentNode, next: element.nextSibling }));
     removed.forEach(({ element }) => element.remove());
     return () => {
-      for (const { element, parent, next } of removed) {
+      for (const { element, parent, next } of removed.reverse()) {
         if (!parent || element.parentNode) continue;
         parent.insertBefore(element, next?.parentNode === parent ? next : null);
       }

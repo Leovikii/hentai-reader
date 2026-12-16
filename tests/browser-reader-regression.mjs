@@ -17,12 +17,15 @@ const bundle = await build({
       import './src/ui/global.css';
       import {createReaderController} from './src/reader/reader-controller';
       import {createPhotoSwipeDriver} from './src/reader/drivers/photoswipe-driver';
+      import {SiteManager} from './src/sites/site-manager';
       import {Comic18Adapter} from './src/sites/18comic';
       import {store} from './src/state/store';
       import {createFloatControl} from './src/ui/float-control';
       import {getImageLoadStats} from './src/services/image-load-runtime';
-      import {setupAutoScroll} from './src/scroll/scroll-controller';
-      window.__test = {createReaderController, createPhotoSwipeDriver, Comic18Adapter, store, getImageLoadStats, createFloatControl,
+      import {createReader} from './src/app/create-reader';
+      import {FourKHDAdapter} from './src/sites/4khd';
+      import {processBatch, setupAutoScroll} from './src/scroll/scroll-controller';
+      window.__test = {SiteManager, createReader, FourKHDAdapter, processBatch, createReaderController, createPhotoSwipeDriver, Comic18Adapter, store, getImageLoadStats, createFloatControl,
         setupAutoScroll,
         startLiveApp: () => import('./src/main')};
     `,
@@ -191,7 +194,208 @@ try {
       hidden:document.documentElement.classList.contains('hr-reader-open'), batchVisibility:getComputedStyle(batch).visibility});
     t.createFloatControl(t.reader);
   })()`);
+  // Exercise the production Store, scroll observers and Reader together on a clean page.
+  const freshPage = async () => {
+    await cdp('Page.navigate', {url: 'about:blank'});
+    await delay(200);
+    await evaluate('window.unsafeWindow=window; void 0');
+    await evaluate(bundle.outputFiles[0].text);
+  };
+  const waitFor = async (expression, message, timeout = 5000) => {
+    for (let i = 0; i < timeout / 50; i++) {
+      if (await evaluate(expression)) return;
+      await delay(50);
+    }
+    assert.fail(message);
+  };
+  for (const [effectiveType, saveData, visibility, expected] of [
+    ['4g',false,'visible',3], ['2g',false,'visible',1], ['4g',true,'visible',0], ['4g',false,'hidden',0],
+  ]) {
+    await freshPage();
+    await setupFixture();
+    await evaluate(`(() => {
+      Object.defineProperty(navigator, 'connection', {value: {effectiveType:'${effectiveType}', saveData:${saveData}}});
+      Object.defineProperty(document, 'visibilityState', {value:'${visibility}', configurable:true});
+      __test.reader.warmupInitial(3);
+    })()`);
+    if (expected) await waitFor('__test.getImageLoadStats().cachedEntries >= ' + expected, 'Warmup finished');
+    await delay(900);
+    assert.deepEqual(await evaluate('[__test.getImageLoadStats().cachedEntries,__test.getImageLoadStats().scheduler.queued]'),
+      [expected,0], 'Warmup respects connection and visibility budgets');
+  }
+  await freshPage();
+  // Reduced from the site's numbered page-link-box and paragraph image markup.
+  assert.deepEqual(await evaluate(`(async () => {
+    const doc = new DOMParser().parseFromString('<div class="entry-content">' +
+      '<p><img data-src="https://pic.4khd.com/a.jpg"></p>'.repeat(3) +
+      '<div class="page-link-box"><ul class="page-links"><li class="numpages"><a class="page-numbers" href="/2">2</a></li>' +
+      '<li class="numpages current"><span>3</span></li></ul></div></div>', 'text/html');
+    const page = await __test.FourKHDAdapter.loadInitialPage(doc, 'https://www.4khd.com/test.html/3');
+    const image = await __test.FourKHDAdapter.resolveImage(page.items[0].viewerUrl);
+    return [page.position.startIndex, page.position.pageSize, page.items.length, image.loadTimeoutMs > 0];
+  })()`), [40, 20, 3, true]);
+  await evaluate(`document.body.innerHTML = '<div class="owl-item"><div class="center"><img id="original" data-src="https://cdn.invalid/a.webp"></div></div>'`);
+  assert.deepEqual(await evaluate(`(async () => {
+    const adapter = __test.Comic18Adapter;
+    const original = document.querySelector('#original');
+    const measure = original.getBoundingClientRect;
+    const page = await adapter.loadInitialPage(document, 'https://18comic.ink/photo/1');
+    adapter.hideOriginalElements();
+    return [page.items.length, original.isConnected, original.getBoundingClientRect === measure, adapter.getContainer() === null];
+  })()`), [1,true,true,true], 'Carousel-only pages retain native DOM and measurements');
+  await freshPage();
+  await evaluate(`(()=>{
+    document.body.innerHTML = '<div class="scramble-page"><button>original</button><img id="x" data-src="https://cdn.invalid/a.webp"></div><div class="scramble-page"></div>';
+    const t = __test;
+    t.original = document.querySelector("button");
+    t.original.onclick = () => t.clicked = true;
+    t.SiteManager.register({...t.Comic18Adapter, match:()=>true});
+    window.IntersectionObserver = class { constructor(){t.rollbackStarted=true; throw Error("rollback fixture")} };
+    t.startLiveApp();
+  })()`);
+  await waitFor('__test.rollbackStarted && __test.store.activeAdapter === null && document.querySelectorAll(".scramble-page").length === 2', 'Rollback restores removed siblings');
+  assert.equal(await evaluate('document.querySelector("button").click(); __test.clicked && __test.original.isConnected'), true);
+  await freshPage();
+  await evaluate(`(()=>{
+    const t = __test;
+    const box = document.body.appendChild(document.createElement('div'));
+    const src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>');
+    t.SiteManager.register({
+      name:'fixture', match:()=>true, getContainer:()=>box,
+      loadInitialPage:async()=>({pageUrl:'page',items:[{key:'a',viewerUrl:'retry',preview:{kind:'none'}}],nextUrl:null,prevUrl:null}),
+      resolveImage:async()=>({src:t.recovered?src:'data:image/png,broken'}),
+    });
+    t.startLiveApp();
+  })()`);
+  await waitFor('!!document.querySelector(".hr-image-retry")','Exhausted scroll retries offer a button',12000);
+  await evaluate('__test.recovered=true;document.querySelector(".hr-image-retry").focus()');
+  await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
+  await waitFor('document.querySelector(".r-img")?.naturalWidth === 2','Retry replaces failed placeholder');
+  assert.equal(await evaluate('__test.liveReader.isActive()'), false, 'Retry bypasses the capture-phase reader shortcut');
+  await freshPage();
   await setupFixture();
+  await evaluate(`(() => {
+    const t = __test;
+    document.body.replaceChildren();
+    Object.defineProperty(navigator, 'connection', {value: {saveData:true}});
+    document.documentElement.classList.add('scroll-mode');
+    const box = document.createElement('div');
+    box.style.marginTop = '1200px';
+    document.body.append(box);
+    t.store.settings.scrollMode = true;
+    t.downloads = 0;
+    t.store.activeAdapter.resolveImage = async src => { t.downloads++; return {src}; };
+    t.processBatch([t.items[1]], 1, box);
+    t.setupAutoScroll({});
+  })()`);
+  await waitFor('__test.getImageLoadStats().scheduler.queuedBackground === 1', 'Offscreen work waits on Save-Data');
+  await evaluate('document.querySelector(".r-ph").scrollIntoView()');
+  await waitFor('document.querySelector(".r-img")?.naturalWidth > 0', 'Visible scroll work must escape the blocked background lane');
+  assert.deepEqual(await evaluate('[__test.getImageLoadStats().activeLeases,__test.downloads]'), [0,1]);
+  await freshPage();
+  await setupFixture();
+  await evaluate(`(() => {
+    const t = __test;
+    document.body.replaceChildren();
+    document.body.style.height = 'auto';
+    const box = document.createElement('div');
+    document.body.append(box);
+    t.store.activeAdapter.getContainer = () => box;
+    t.store.settings.scrollMode = true;
+    t.store.settings.doublePageMode = false;
+    t.store.nextUrl = 'next';
+    document.documentElement.classList.add('scroll-mode');
+    t.processBatch([t.items[1]], 1, box);
+    const loader = {loadPage: () => new Promise(resolve => t.reply = resolve)};
+    t.real = t.createReader(loader);
+    t.setupAutoScroll(loader, () => t.real.onGalleryAppended());
+  })()`);
+  await waitFor('__test.store.isFetching', 'Scroll requested the second batch');
+  await evaluate('__test.real.open(0)');
+  await waitFor('document.querySelector(".pswp__counter")?.textContent === "1 / 1"', 'Initial reader count');
+  await evaluate('__test.reply({items:[__test.items[2]], nextUrl:null, pageUrl:"next"})');
+  await waitFor('document.querySelector(".pswp__counter")?.textContent === "1 / 2"', 'In-flight scroll pagination updates Reader');
+  await cdp('Input.dispatchKeyEvent', {type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  await waitFor('document.querySelector(".pswp__counter")?.textContent === "2 / 2"', 'Appended page is navigable');
+  assert.equal(await evaluate('__test.store.galleryItems.length'), 2);
+  await evaluate('__test.store.autoPlay = true; __test.store.emit("settingsChanged")');
+  assert.equal(await evaluate('__test.store.autoPlay'), false, 'Starting playback on the last page immediately stops');
+  await evaluate('__test.store.nextUrl="empty"; __test.reply=null; __test.store.autoPlay=true; __test.store.emit("settingsChanged")');
+  await delay(400);
+  await cdp('Input.dispatchKeyEvent', {type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  await waitFor('!!__test.reply', 'Keyboard requests next page at the boundary');
+  assert.equal(await evaluate('__test.store.autoPlay'), true, 'Do not stop during pagination');
+  await evaluate('__test.reply(null)');
+  await waitFor('!__test.store.autoPlay', 'Stop playback on an empty terminal page');
+  await evaluate('__test.store.prevUrl="prev"; __test.reply=null');
+  await delay(500);
+  const left = () => cdp('Input.dispatchKeyEvent', {type:'keyDown',key:'ArrowLeft',code:'ArrowLeft',windowsVirtualKeyCode:37});
+  await left();
+  await delay(500);
+  if (!await evaluate('!!__test.reply')) await left();
+  await waitFor('!!__test.reply', 'Backward navigation requests the prior batch');
+  await evaluate('__test.reply({items:[__test.items[3]],prevUrl:null,pageUrl:"prev"})');
+  await waitFor('document.querySelector(".pswp__counter")?.textContent === "2 / 3"', 'Prepend retains current logical item');
+  await evaluate('__test.real.close()');
+  await waitFor('!__test.real.isActive()', 'Close after prepend');
+  await evaluate('__test.real.open(1)');
+  await waitFor('document.querySelector(".pswp__counter")?.textContent === "2 / 3"', 'Reopen after prepend');
+  await evaluate('__test.real.close()');
+  await waitFor('!__test.real.isActive()', 'Close before next scroll batch');
+  await evaluate(`(() => {
+    const t=__test;
+    t.store.nextUrl='second';
+    t.reply=null;
+    t.setupAutoScroll({loadPage:()=>new Promise(resolve=>t.scrollReply=resolve)}, t.real.onGalleryAppended);
+    window.scrollTo(0,document.body.scrollHeight);
+  })()`);
+  await waitFor('!!__test.scrollReply','Scroll owns the next batch');
+  await evaluate('__test.real.open(2)');
+  await waitFor('document.querySelector(".pswp__counter")?.textContent === "3 / 3"', 'Reopened during fetch');
+  await evaluate('__test.scrollReply({items:[__test.items[4]],nextUrl:"third",pageUrl:"second"})');
+  await waitFor('!!__test.reply','Reader continues pagination near the end');
+  await evaluate('__test.reply({items:[__test.items[5]],nextUrl:null,pageUrl:"third"})');
+  await waitFor('document.querySelector(".pswp__counter")?.textContent === "3 / 5"', 'Consecutive append remaps without duplicates');
+  await evaluate('__test.real.close()');
+  await freshPage();
+  await setupFixture();
+  const checkDialog = async () => {
+    await evaluate('document.querySelector(".bm-settings-btn").click()');
+    await delay(400);
+    assert.equal(await evaluate(`(() => {
+      const sheet = document.querySelector('.settings-bottom-sheet');
+      const rect = sheet.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight + 1 && getComputedStyle(sheet).overflowY === 'auto';
+    })()`), true, 'Dialog fits and scrolls');
+    const key = (key, code, modifiers = 0) => cdp('Input.dispatchKeyEvent', {
+      type:'keyDown', key, code:key, windowsVirtualKeyCode:code, modifiers,
+    });
+    await key('Tab', 9, 8);
+    assert.equal(await evaluate('!!document.activeElement.closest(".settings-bottom-sheet > :last-child")'), true, 'Shift+Tab wraps to last option');
+    await key('Tab', 9);
+    assert.equal(await evaluate('document.activeElement.matches(".settings-close-btn")'), true, 'Tab wraps to close');
+    await key('Escape', 27);
+    assert.equal(await evaluate('!!document.querySelector(".settings-backdrop.show")'), false);
+  };
+  await evaluate(`(() => {
+    const t=__test;
+    const long = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="6000"><rect width="300" height="6000" fill="red"/></svg>');
+    t.items[0].preview = {kind:'url',src:long};
+    t.reader.open(0);
+  })()`);
+  await waitFor(`document.querySelector('.sp-thumb-item[data-index="0"] canvas')?.height > 450`, 'Long-strip thumbnail rendered');
+  assert.equal(await evaluate(`(() => {
+    const c=document.querySelector('.sp-thumb-item[data-index="0"] canvas');
+    return c.width*c.height <= 135000 && c.getContext('2d').getImageData(1,c.height-2,1,1).data[0] === 255;
+  })()`), true, 'Thumbnail keeps bottom pixels within its budget');
+  await checkDialog();
+  await evaluate('__test.reader.close()');
+  await waitFor('!__test.reader.isActive()', 'Close thumbnail fixture');
+  await freshPage();
+  await setupFixture();
+  await cdp('Emulation.setDeviceMetricsOverride', {width:800,height:320,deviceScaleFactor:1,mobile:false});
+  await checkDialog();
+  await cdp('Emulation.setDeviceMetricsOverride', {width:1280,height:900,deviceScaleFactor:1,mobile:false});
   let baselineScrollListeners = await evaluate('__test.scrollListeners');
   const clean = async label => {
     const state = await evaluate('__test.snapshot()');
@@ -458,6 +662,9 @@ try {
   await setupFixture();
   baselineScrollListeners = await evaluate('__test.scrollListeners');
   assert.equal(await evaluate('matchMedia("(pointer: coarse)").matches && !matchMedia("(any-hover: hover) and (any-pointer: fine)").matches'), true, 'Pure touch capability emulation');
+  await cdp('Emulation.setDeviceMetricsOverride', {width:829,height:375,deviceScaleFactor:1,mobile:true});
+  await checkDialog();
+  await cdp('Emulation.setDeviceMetricsOverride', {width:375,height:829,deviceScaleFactor:1,mobile:true});
   await evaluate('__test.reader.open(3)');
   await delay(700);
   await assertClickZones('touch',3);

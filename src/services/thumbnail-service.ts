@@ -20,3 +20,10 @@ export function createThumbnailPlan(item: GalleryItem, loadedSource?: string): T
         : { requestFullImage: true };
   }
 }
+
+// A 60-entry cache of at most 135,000 pixels each stays below 31 MiB RGBA.
+// A separate long-edge cap keeps extremely narrow images within canvas limits.
+export function thumbnailSize(width: number, height: number) {
+  const scale = Math.min(1, 300 / width, 2048 / height, Math.sqrt(135_000 / (width * height)));
+  return { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
+}

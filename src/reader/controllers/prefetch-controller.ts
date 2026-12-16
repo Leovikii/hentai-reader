@@ -124,13 +124,12 @@ export function createPrefetchController(
     }
   }
 
-  function networkAllowsExtraWarmup(): boolean {
+  function warmupLimit(): number {
     const connection = (navigator as Navigator & {
       connection?: { effectiveType?: string; saveData?: boolean };
     }).connection;
-    return !connection?.saveData
-      && connection?.effectiveType !== 'slow-2g'
-      && connection?.effectiveType !== '2g';
+    if (document.visibilityState === 'hidden' || connection?.saveData) return 0;
+    return connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g' ? 1 : 3;
   }
 
   function setWindow(center: number, direction: 1 | -1, active: readonly number[]): void {
@@ -200,15 +199,14 @@ export function createPrefetchController(
   }
 
   function warmup(indices: number[]): void {
-    const [first, second, ...rest] = indices;
+    const [first, second, ...rest] = indices.slice(0, warmupLimit());
     const firstUrl = first === undefined ? undefined : urlAt(first);
     if (firstUrl) ensureDownload(firstUrl);
-    if (networkAllowsExtraWarmup()) {
-      const secondUrl = second === undefined ? undefined : urlAt(second);
-      if (secondUrl) ensureDownload(secondUrl);
-    }
+    const secondUrl = second === undefined ? undefined : urlAt(second);
+    if (secondUrl) ensureDownload(secondUrl);
     if (rest.length > 0) {
       scheduleIdleStage(() => {
+        if (warmupLimit() < 3) return;
         for (const index of rest) {
           const url = urlAt(index);
           if (url) ensureDownload(url);

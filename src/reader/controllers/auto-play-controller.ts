@@ -15,6 +15,7 @@ export function createAutoPlay(
   nextImageFn: () => void,
   isCurrentContentLoaded: () => boolean,
   context: ReaderAppContext,
+  atEnd: () => boolean = () => false,
 ): AutoPlayHandle {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let waitingForLoadGrace = false;
@@ -36,6 +37,7 @@ export function createAutoPlay(
       waitingForLoadGrace = false;
       return;
     }
+    if (atEnd()) return stopAtEnd();
     if (!waitingForLoadGrace && !isCurrentContentLoaded()) {
       waitingForLoadGrace = true;
       schedule(AUTO_PLAY_LOAD_GRACE_MS);
@@ -53,6 +55,7 @@ export function createAutoPlay(
   }
 
   function start(): void {
+    if (context.isAutoPlayEnabled() && atEnd()) return stopAtEnd();
     waitingForLoadGrace = false;
     schedule(Math.max(AUTO_PLAY_INTERVAL_MIN_MS, context.getAutoPlayInterval()));
   }

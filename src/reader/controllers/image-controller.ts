@@ -81,10 +81,6 @@ export function createReaderImageController(
     return el?.dataset.url || el?.dataset.viewerUrl || undefined;
   }
 
-  function indexOfUrl(url: string): number {
-    return session.indexOfViewerUrl(url);
-  }
-
   function getPhase(index: number): ReaderImagePhase {
     const url = urlAt(index);
     if (!url) return 'error';
@@ -101,8 +97,7 @@ export function createReaderImageController(
   }
 
   function notify(url: string): void {
-    const index = indexOfUrl(url);
-    if (index !== -1) deps.onPhaseChange(index, getPhase(index));
+    for (const index of session.indicesOfViewerUrl(url)) deps.onPhaseChange(index, getPhase(index));
   }
 
   function ensureLease(index: number, viewerUrl: string): void {
@@ -121,14 +116,14 @@ export function createReaderImageController(
 
     lease.result.then(asset => {
       if (disposed || leases.get(viewerUrl)?.lease !== lease) return;
-      const liveIndex = indexOfUrl(viewerUrl);
-      if (!asset || liveIndex === -1) {
+      const indices = session.indicesOfViewerUrl(viewerUrl);
+      if (!asset || !indices.length) {
         markLoadFailed(viewerUrl);
         return;
       }
       byteState.set(viewerUrl, 'loaded');
       notify(viewerUrl);
-      deps.onAssetReady(liveIndex);
+      for (const index of indices) deps.onAssetReady(index);
     }).catch(() => {
       if (disposed || leases.get(viewerUrl)?.lease !== lease) return;
       markLoadFailed(viewerUrl);

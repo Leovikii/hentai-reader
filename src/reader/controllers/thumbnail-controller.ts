@@ -8,8 +8,7 @@ export type ThumbnailPreloadPhase = 'idle' | 'loading' | 'ready' | 'error';
 export interface ThumbnailController {
   preload(indices: readonly number[]): void;
   cancelPreloads(): void;
-  finishPreload(index: number, failed?: boolean): void;
-  getPreloadedAsset(index: number): LoadedImage | undefined;
+  getPreload(index: number): ReadyThumbnail | undefined;
   getPreloadPhase(index: number): ThumbnailPreloadPhase;
   subscribeChange(listener: (index: number) => void): () => void;
 }
@@ -22,10 +21,16 @@ export interface ThumbnailControllerDeps {
   priority: number;
 }
 
+export interface ReadyThumbnail {
+  asset: LoadedImage;
+  finish(failed?: boolean): void;
+}
+
 interface PreloadEntry {
+  key: string;
   phase: Exclude<ThumbnailPreloadPhase, 'idle'>;
   lease?: ImageLoadLease;
-  asset?: LoadedImage;
+  ready?: ReadyThumbnail;
   releaseSlot?: () => void;
 }
 
@@ -51,7 +56,7 @@ export function createThumbnailController(
     entry.releaseSlot = undefined;
     entry.lease?.release();
     entry.lease = undefined;
-    entry.asset = undefined;
+    entry.ready = undefined;
   }
 
   function pump(): void {
@@ -81,7 +86,16 @@ export function createThumbnailController(
           releaseEntry(entry);
           entry.phase = 'error';
         } else {
-          entry.asset = asset;
+          entry.ready = {
+            asset,
+            finish: (failed = false) => {
+              if (entries.get(index) !== entry || session.itemAt(index)?.key !== entry.key) return;
+              releaseEntry(entry);
+              if (failed) entry.phase = 'error';
+              else entries.delete(index);
+              notify(index);
+            },
+          };
           entry.phase = 'ready';
         }
         notify(index);
@@ -119,31 +133,19 @@ export function createThumbnailController(
       if (element?.tagName === 'IMG' && element.complete && element.naturalWidth > 0) continue;
 
       unique.add(index);
-      entries.set(index, { phase: 'loading' });
+      entries.set(index, { key: item.key, phase: 'loading' });
       pending.push(index);
       notify(index);
     }
     pump();
   }
 
-  function finishPreload(index: number, failed = false): void {
-    const entry = entries.get(index);
-    if (!entry) return;
-    releaseEntry(entry);
-    if (failed) {
-      entry.phase = 'error';
-    } else {
-      entries.delete(index);
-    }
-    notify(index);
-  }
-
   return {
     preload,
     cancelPreloads,
-    finishPreload,
-    getPreloadedAsset(index) {
-      return entries.get(index)?.asset;
+    getPreload(index) {
+      const entry = entries.get(index);
+      return entry && entry.key === session.itemAt(index)?.key ? entry.ready : undefined;
     },
     getPreloadPhase(index) {
       return entries.get(index)?.phase ?? 'idle';

@@ -78,9 +78,9 @@ test('queues every missing preview in supplied centre-out order with concurrency
   pending.get('viewer-2')!.resolve({ src: 'blob:2', width: 800, height: 1200 });
   await flush();
   assert.deepEqual(starts, ['viewer-2', 'viewer-3', 'viewer-0']);
-  assert.equal(controller.getPreloadedAsset(2)?.src, 'blob:2');
+  assert.equal(controller.getPreload(2)?.asset.src, 'blob:2');
 
-  controller.finishPreload(2);
+  controller.getPreload(2)!.finish();
   assert.equal(releases.get('viewer-2'), 1);
   assert.equal(controller.getPreloadPhase(2), 'idle');
 
@@ -153,6 +153,14 @@ test('reader and thumbnail consumers share one image lifecycle', async () => {
   assert.equal(byteLoads, 1);
   assert.equal(controller.getPreloadPhase(0), 'ready');
 
-  controller.finishPreload(0);
+  const stale = controller.getPreload(0)!;
+  controller.preload([0]);
+  await flush();
+  const current = controller.getPreload(0)!;
+  stale.finish();
+  stale.finish(true);
+  assert.equal(controller.getPreload(0), current);
+  assert.equal(service.getStats().cachedLeases, 2);
+  current.finish();
   readerLease.release();
 });

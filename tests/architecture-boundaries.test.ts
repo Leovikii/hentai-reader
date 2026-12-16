@@ -179,7 +179,7 @@ test('reader remapping always releases its guard and keeps HUD state image-aware
   assert.doesNotMatch(syncImages, /refreshSlide\(/);
   assert.equal((refreshFunction.match(/finally \{/g) ?? []).length >= 2, true);
   assert.match(refreshFunction, /finishReinitializing\(\)/);
-  assert.match(source, /onIdle: \(\) => refreshActiveHud\(\)/);
+  assert.match(source, /onIdle: \(\) => \{\s*refreshActiveHud\(\)/);
   assert.doesNotMatch(source, /onIdle: \(\) => shell\.hideStatus\(\)/);
   assert.equal(
     (source.match(/const isActiveIndex = activeLogicalIndices\(\)\.includes\(index\)/g) ?? []).length,

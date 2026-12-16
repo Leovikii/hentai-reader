@@ -81,6 +81,7 @@ export interface ReaderScrollBridge {
 }
 
 export interface ReaderHandle {
+  onGalleryAppended(): void;
   open(startIdx?: number): void;
   close(): void;
   isActive(): boolean;

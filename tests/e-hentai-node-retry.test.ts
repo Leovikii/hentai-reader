@@ -128,3 +128,84 @@ test('E-Hentai bounds a hung viewer request without aborting the shared lifecycl
     globalThis.clearTimeout = originalClearTimeout;
   }
 });
+
+test('viewer body retains its limiter slot and cancellation signal until read', async t => {
+  const requests: AbortSignal[] = [];
+  const controllers = Array.from({ length: 4 }, () => new AbortController());
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const signal = init.signal!;
+    requests.push(signal);
+    return { ok: true, text: () => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }) };
+  });
+  const tasks = controllers.map(({ signal }, i) => EHentaiAdapter.resolveImage(
+    'https://e-hentai.org/s/token/' + i, { signal, priority: 100, force: false },
+  ));
+  const settled = Promise.allSettled(tasks);
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 3);
+    controllers[0].abort();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(requests[0].aborted, true);
+    assert.equal(requests.length, 4);
+  } finally {
+    controllers.forEach(c => c.abort());
+  }
+  assert.ok((await settled).every(result => result.status === 'rejected'));
+});
+
+test('background viewer timeout includes body consumption', async t => {
+  let deadline = 0;
+  let expire!: () => void;
+  t.mock.method(globalThis, 'setTimeout', (fn: () => void, ms: number) => {
+    expire = fn;
+    deadline = ms;
+    return 123;
+  });
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => ({
+    ok: true,
+    text: () => new Promise((_, reject) => {
+      const signal = init.signal!;
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      queueMicrotask(expire);
+    }),
+  }));
+  const { signal } = new AbortController();
+  await assert.rejects(EHentaiAdapter.resolveImage('https://e-hentai.org/s/token/slow',
+    { priority: 5, force: false, signal }), { name: 'TimeoutError' });
+  assert.equal(deadline, 20_000);
+  assert.equal(signal.aborted, false);
+});
+
+test('429 and 503 pause viewer and page requests before the next slot is granted', async t => {
+  let now = Date.now();
+  let calls = 0;
+  let wake!: () => void;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (fn: () => void, delay: number) => {
+    if (delay <= 5010) wake = fn;
+    return 123;
+  });
+  t.mock.method(globalThis, 'fetch', async () => {
+    const status = [429, 503, 404][calls++];
+    return new Response(null, { status });
+  });
+  const page = 'https://e-hentai.org/g/id/token/';
+  await assert.rejects(EHentaiAdapter.loadPage(page), /429/);
+  const viewer = EHentaiAdapter.resolveImage('https://e-hentai.org/s/token/1',
+    { priority: 100, force: false, signal: new AbortController().signal });
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  now += 5010;
+  wake();
+  await assert.rejects(viewer, /503/);
+  const retry = EHentaiAdapter.loadPage(page);
+  await Promise.resolve();
+  assert.equal(calls, 2);
+  now += 5010;
+  wake();
+  await assert.rejects(retry, /404/);
+  assert.equal(calls, 3);
+});

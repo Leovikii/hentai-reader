@@ -106,6 +106,8 @@ export class ImageLoadService {
   private readonly active = new Map<string, ActiveLoad>();
   private readonly cache = new Map<string, CacheEntry>();
   private readonly phases = new Map<string, ImageLoadPhase>();
+  // Failed URLs never enter the asset cache. Keep only a bounded terminal history.
+  private readonly retired = new Set<string>();
   private readonly listeners = new Map<string, Set<(phase: ImageLoadPhase) => void>>();
 
   constructor(deps: ImageLoadServiceDeps, policy: Partial<ImageLoadPolicy> = {}) {
@@ -137,6 +139,7 @@ export class ImageLoadService {
       return this.createLease(url, token, load.result);
     }
 
+    if (this.retired.delete(url)) this.phases.delete(url);
     const controller = new AbortController();
     load = {
       controller,
@@ -409,7 +412,8 @@ export class ImageLoadService {
   }
 
   private finishWithoutAsset(url: string, signal: AbortSignal): null {
-    this.setPhase(url, signal.aborted ? 'cancelled' : 'error');
+    // release() already published cancellation. A replacement may now own this URL.
+    if (!signal.aborted) this.setPhase(url, 'error');
     return null;
   }
 
@@ -468,7 +472,8 @@ export class ImageLoadService {
     const active = this.active.get(url);
     if (active?.leases.delete(token)) {
       active.sourceRetryLeases.delete(token);
-      if (active.leases.size === 0) {
+      // During ready notification the same lease set is already owned by the cache.
+      if (active.leases.size === 0 && this.cache.get(url)?.leases !== active.leases) {
         active.controller.abort();
         this.active.delete(url);
         this.setPhase(url, 'cancelled');
@@ -482,6 +487,14 @@ export class ImageLoadService {
 
   private setPhase(url: string, phase: ImageLoadPhase): void {
     if (this.phases.get(url) === phase) return;
+    if (phase === 'error' || phase === 'cancelled') {
+      this.retired.add(url);
+      while (this.retired.size > Math.max(1, this.policy.cacheEntries)) {
+        const oldest = this.retired.values().next().value!;
+        this.retired.delete(oldest);
+        this.phases.delete(oldest);
+      }
+    }
     this.phases.set(url, phase);
     this.listeners.get(url)?.forEach(listener => listener(phase));
   }

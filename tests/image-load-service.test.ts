@@ -598,3 +598,60 @@ test('foreground lane promotion preserves the highest numeric priority', async (
   first.release();
   second.release();
 });
+
+test('a retired download cannot overwrite a replacement lease, even after publication', async () => {
+  for (const ready of [false, true]) {
+    const finish: (() => void)[] = [];
+    const service = new ImageLoadService({
+      resolve: async src => ({ src }),
+      loadBytes: () => new Promise(resolve => finish.push(() => resolve({ width: 10, height: 20 }))),
+    });
+    const acquire = () => service.acquire('same', { intent: 'foreground', priority: 100 });
+    const old = acquire();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    old.release();
+    const replacement = acquire();
+    const states: string[] = [];
+    replacement.subscribe(state => states.push(state));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    if (ready) {
+      finish[1]();
+      await replacement.result;
+    }
+    finish[0]();
+    assert.equal(await old.result, null);
+    assert.equal(replacement.phase, ready ? 'ready' : 'downloading');
+    if (!ready) finish[1]();
+    await replacement.result;
+    assert.ok(!states.includes('cancelled'));
+    replacement.release();
+  }
+});
+
+test('failed and cancelled URL history stays bounded without cache entries', async () => {
+  const service = new ImageLoadService({
+    resolve: async () => null,
+    loadBytes: async () => { throw Error('unexpected download'); },
+  }, { resolveAttempts: 1, cacheEntries: 4 });
+  for (let i = 0; i < 1000; i++) {
+    const lease = service.acquire(String(i), { intent: 'scroll', priority: 1 });
+    if (i % 2) lease.release();
+    await lease.result;
+    assert.equal(lease.phase, i % 2 ? 'cancelled' : 'error');
+    lease.release();
+  }
+  assert.ok(service.getStats().phases <= 4);
+  assert.equal(service.getStats().activeLoads, 0);
+});
+
+test('releasing during ready notification keeps the published cache entry ready', async () => {
+  const service = new ImageLoadService({
+    resolve: async src => ({ src }),
+    loadBytes: async () => ({ width: 10, height: 20 }),
+  });
+  const lease = service.acquire('ready', { intent: 'scroll', priority: 1 });
+  lease.subscribe(phase => { if (phase === 'ready') lease.release(); });
+  await lease.result;
+  assert.equal(service.getPhase('ready'), 'ready');
+  assert.equal(service.getStats().cachedLeases, 0);
+});

@@ -1,10 +1,17 @@
 import type { GalleryItem } from '../../core/gallery';
 
-export function extract4KHDImages(doc: Document): GalleryItem[] {
+export function get4KHDPageNumber(doc: Document): number {
+  const box = doc.querySelector('.page-link-box, .pagination, .nav-links, .nav-previous');
+  const current = box?.querySelector('.current, .active')
+    ?? Array.from(box?.querySelectorAll('span') ?? []).find(span => !span.querySelector('a'));
+  return Math.max(1, parseInt(current?.textContent ?? '', 10) || 1);
+}
+
+export function extract4KHDImages(doc: Document, page = get4KHDPageNumber(doc)): GalleryItem[] {
   const images = Array.from(doc.querySelectorAll(
     'figure.wp-block-image img, #basicExample img, .entry-content p img',
   ));
-  return images.map(image => {
+  return images.map((image, index) => {
     const img = image as HTMLImageElement;
     let src = img.getAttribute('data-src')
       || img.getAttribute('data-lazy-src')
@@ -21,7 +28,7 @@ export function extract4KHDImages(doc: Document): GalleryItem[] {
     src = src.replace(/\/w\d+-rw\//, '/w2500-h2500-rw/');
 
     return {
-      key: src,
+      key: `${page}:${index}:${src}`,
       viewerUrl: src,
       preview: { kind: 'url' as const, src: thumb },
     };
