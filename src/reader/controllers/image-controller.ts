@@ -1,20 +1,9 @@
-import {
-  acquireImage,
-  getCachedImage,
-  getLatestCachedImage,
-} from '../../services/image-load-runtime';
+import { acquireImage, getCachedImage } from '../../services/image-load-runtime';
 import type { ImageLoadLease } from '../../services/image-load-service';
 import { LOAD_PRIORITY } from '../../state/load-policy';
 import type { ReaderSession } from '../reader-session';
 
 export type ReaderImagePhase = 'resolving' | 'switching-source' | 'downloading' | 'loaded' | 'error';
-
-interface ReaderItemData {
-  src: string;
-  msrc?: string;
-  w: number;
-  h: number;
-}
 
 export interface ReaderSpreadItemData {
   src: '';
@@ -32,7 +21,6 @@ export interface ReaderSpreadItemData {
 export interface ReaderImageControllerDeps {
   getCurrentIndex: () => number;
   getActiveIndices?: () => readonly number[];
-  getSlideContentState: (index: number) => string | undefined;
   onPhaseChange: (index: number, phase: ReaderImagePhase) => void;
   onAssetReady: (index: number) => void;
 }
@@ -46,9 +34,7 @@ export interface ReaderImageController {
   ): ReaderSpreadItemData;
   getPhase(index: number): ReaderImagePhase;
   isLoading(index: number): boolean;
-  handleContentLoad(index: number): void;
-  handleLoadComplete(index: number, isError: boolean): void;
-  releaseOutside(indices: readonly number[]): void;
+  updateWindow(indices: readonly number[], foreground: readonly number[]): void;
   dispose(): void;
 }
 
@@ -56,7 +42,7 @@ export function createReaderImageController(
   session: ReaderSession,
   deps: ReaderImageControllerDeps,
 ): ReaderImageController {
-  const byteState = new Map<string, 'loading' | 'loaded' | 'error'>();
+  const failed = new Set<string>();
   const leases = new Map<string, { lease: ImageLoadLease; unsubscribe: () => void }>();
   let disposed = false;
 
@@ -70,7 +56,7 @@ export function createReaderImageController(
 
   function markLoadFailed(viewerUrl: string): void {
     releaseLease(viewerUrl);
-    byteState.set(viewerUrl, 'error');
+    failed.add(viewerUrl);
     notify(viewerUrl);
   }
 
@@ -83,17 +69,12 @@ export function createReaderImageController(
 
   function getPhase(index: number): ReaderImagePhase {
     const url = urlAt(index);
-    if (!url) return 'error';
-    if (byteState.get(url) === 'error') return 'error';
+    if (!url || failed.has(url)) return 'error';
     const servicePhase = leases.get(url)?.lease.phase;
     if (servicePhase === 'error' || servicePhase === 'cancelled') return 'error';
     if (servicePhase === 'resolving') return 'resolving';
     if (servicePhase === 'switching-source') return 'switching-source';
-    if (servicePhase === 'downloading') return 'downloading';
-    if (byteState.get(url) === 'loaded' || deps.getSlideContentState(index) === 'loaded') {
-      return 'loaded';
-    }
-    return 'downloading';
+    return servicePhase === 'ready' ? 'loaded' : 'downloading';
   }
 
   function notify(url: string): void {
@@ -111,6 +92,7 @@ export function createReaderImageController(
     // subscribe() reports the current phase synchronously, so publish the held
     // lease before attaching the listener and then fill in its disposer.
     const held = { lease, unsubscribe: () => {} };
+    failed.delete(viewerUrl);
     leases.set(viewerUrl, held);
     held.unsubscribe = lease.subscribe(() => notify(viewerUrl));
 
@@ -121,8 +103,6 @@ export function createReaderImageController(
         markLoadFailed(viewerUrl);
         return;
       }
-      byteState.set(viewerUrl, 'loaded');
-      notify(viewerUrl);
       for (const index of indices) deps.onAssetReady(index);
     }).catch(() => {
       if (disposed || leases.get(viewerUrl)?.lease !== lease) return;
@@ -130,69 +110,14 @@ export function createReaderImageController(
     });
   }
 
-  function getItemData(index: number): ReaderItemData {
-    const el = session.elementAt(index);
-    const item = session.itemAt(index);
-    if (!el) return { src: '', w: 0, h: 0 };
-
-    const viewerUrl = item?.viewerUrl || el.dataset.url || el.dataset.viewerUrl || '';
-    const fallbackSrc = (el as HTMLImageElement).dataset.realSrc
-      || (el as HTMLImageElement).src
-      || '';
-    const cachedAsset = getCachedImage(viewerUrl);
-    const resolvedSrc = cachedAsset?.src || fallbackSrc;
-    let dim = cachedAsset
-      ? { w: cachedAsset.width, h: cachedAsset.height }
-      : undefined;
-
-    if (!dim && item?.dimensions) {
-      dim = { w: item.dimensions.width, h: item.dimensions.height };
-    }
-    if (!dim && el.tagName === 'IMG') {
-      const htmlImg = el as HTMLImageElement;
-      if (htmlImg.complete && htmlImg.naturalWidth > 0) {
-        dim = { w: htmlImg.naturalWidth, h: htmlImg.naturalHeight };
-      }
-    }
-    if (!dim) {
-      const fallbackW = window.innerWidth;
-      const previewSize = item?.preview.kind === 'url'
-        ? item.preview.size
-        : item?.preview.kind === 'sprite'
-          ? item.preview.crop
-          : undefined;
-      let fallbackRatio = 1.414;
-      if (previewSize && previewSize.width > 0 && previewSize.height > 0) {
-        fallbackRatio = previewSize.height / previewSize.width;
-      } else {
-        const latestCached = getLatestCachedImage();
-        if (latestCached && latestCached.width > 0 && latestCached.height > 0) {
-          fallbackRatio = latestCached.height / latestCached.width;
-        }
-      }
-      dim = { w: fallbackW, h: fallbackW * fallbackRatio };
-    }
-
-    const trueDimKnown = !!item?.dimensions
-      || !!cachedAsset
-      || (el.tagName === 'IMG'
-        && (el as HTMLImageElement).complete
-        && (el as HTMLImageElement).naturalWidth > 0);
-    const msrc = item?.preview.kind === 'url' ? item.preview.src : undefined;
-
-    if (viewerUrl) ensureLease(index, viewerUrl);
-    const serviceReady = leases.get(viewerUrl)?.lease.phase === 'ready';
-    if (serviceReady && resolvedSrc && !resolvedSrc.includes('x.gif') && trueDimKnown) {
-      return { src: resolvedSrc, msrc, w: dim.w, h: dim.h };
-    }
-    return { src: '', msrc, w: dim.w, h: dim.h };
-  }
-
-  function handleContentLoad(index: number): void {
+  function getSource(index: number): string {
     const url = urlAt(index);
-    if (!url || byteState.get(url) === 'loaded') return;
-    byteState.set(url, 'loading');
-    notify(url);
+    if (!url || !session.elementAt(index)) return '';
+    // Layout refreshes must not restart an exhausted source retry chain.
+    if (failed.has(url) && !getCachedImage(url)) return '';
+    ensureLease(index, url);
+    if (leases.get(url)?.lease.phase !== 'ready') return '';
+    return getCachedImage(url)?.src || '';
   }
 
   function getSpreadItemData(
@@ -206,27 +131,24 @@ export function createReaderImageController(
       w: Math.max(1, width),
       h: Math.max(1, height),
       hrSpreadDirection: indices.length > 1 && direction === 'rtl' ? 'rtl' : 'ltr',
-      hrSpread: indices.map(index => {
-        const data = getItemData(index);
-        return {
-          index,
-          key: session.itemAt(index)?.key ?? '',
-          src: data.src,
-          alt: `Page ${index + 1}`,
-        };
-      }),
+      hrSpread: indices.map(index => ({
+        index,
+        key: session.itemAt(index)?.key ?? '',
+        src: getSource(index),
+        alt: `Page ${index + 1}`,
+      })),
     };
   }
 
-  function handleLoadComplete(index: number, isError: boolean): void {
-    const url = urlAt(index);
-    if (!url) return;
-    byteState.set(url, isError ? 'error' : 'loaded');
-    notify(url);
-  }
-
-  function releaseOutside(indices: readonly number[]): void {
+  function updateWindow(indices: readonly number[], foreground: readonly number[]): void {
     const keep = new Set(indices.map(urlAt));
+    for (const url of failed) {
+      if (!keep.has(url)) failed.delete(url);
+    }
+    for (const index of foreground) {
+      const url = urlAt(index);
+      if (url && failed.has(url)) ensureLease(index, url);
+    }
     for (const url of leases.keys()) {
       if (!keep.has(url)) releaseLease(url);
     }
@@ -244,9 +166,7 @@ export function createReaderImageController(
       const phase = getPhase(index);
       return phase === 'resolving' || phase === 'switching-source' || phase === 'downloading';
     },
-    handleContentLoad,
-    handleLoadComplete,
-    releaseOutside,
+    updateWindow,
     dispose,
   };
 }

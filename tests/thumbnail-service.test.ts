@@ -13,7 +13,6 @@ const item = (key: string, preview: GalleryItem['preview']): GalleryItem => ({
 test('prefers cheap URL and sprite previews even when a full image is loaded', () => {
   assert.deepEqual(createThumbnailPlan(item('url', { kind: 'url', src: 'thumb' }), 'full'), {
     src: 'thumb',
-    requestFullImage: false,
   });
   assert.deepEqual(createThumbnailPlan(item('sprite', {
     kind: 'sprite',
@@ -22,17 +21,13 @@ test('prefers cheap URL and sprite previews even when a full image is loaded', (
   }), 'full'), {
     src: 'sheet',
     crop: { x: 10, y: 20, width: 30, height: 40 },
-    requestFullImage: false,
   });
 });
 
 test('uses a loaded full image only when no cheap preview exists', () => {
-  assert.deepEqual(createThumbnailPlan(item('none', { kind: 'none' })), {
-    requestFullImage: true,
-  });
+  assert.deepEqual(createThumbnailPlan(item('none', { kind: 'none' })), {});
   assert.deepEqual(createThumbnailPlan(item('none', { kind: 'none' }), 'decoded'), {
     src: 'decoded',
-    requestFullImage: false,
   });
 });
 

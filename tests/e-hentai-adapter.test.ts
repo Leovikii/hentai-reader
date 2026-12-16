@@ -35,6 +35,13 @@ function anchorWithImage(href: string, src: string): Element {
   } as unknown as Element;
 }
 
+test('filters only the x.gif placeholder path', () => {
+  const anchors = ['x.gif?cache=1', 'box.gif', 'a.jpg?name=x.gif']
+    .map(src => anchorWithImage(src, 'https://ehgt.org/' + src));
+  const doc = { querySelectorAll: () => anchors } as unknown as Document;
+  assert.deepEqual(extractEHentaiItems(doc).map(item => item.preview.kind), ['none', 'url', 'url']);
+});
+
 test('extracts E-Hentai sprite crops and standalone previews into standard descriptors', () => {
   const anchors = [
     anchorWithSprite(

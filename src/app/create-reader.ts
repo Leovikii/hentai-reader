@@ -51,14 +51,14 @@ export function createReader(pageLoader: GalleryPageLoader): ReaderHandle {
     prefetchPolicy: store.activeAdapter?.readerPrefetch,
     onLoadNextPage: (page) => {
       store.currPage++;
-      processBatch(page.items, store.currPage, undefined, false, page.pageUrl);
+      processBatch(page.items, store.currPage);
       store.nextUrl = page.nextUrl;
     },
     onLoadPrevPage: (page) => {
       // Decrement so consecutive prev-page loads get distinct, correct P-labels
       // (symmetric with onLoadNextPage's currPage++); it's only a display label.
       store.currPage--;
-      processBatch(page.items, store.currPage, undefined, true, page.pageUrl);
+      processBatch(page.items, store.currPage, undefined, true);
       store.prevUrl = page.prevUrl;
     },
   });

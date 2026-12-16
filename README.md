@@ -24,10 +24,10 @@ A high-performance universal userscript reader for image galleries across deskto
 
 ## Build from Source
 
-Requires Node.js 22.18 or newer. Output: `dist/hentai-reader.user.js`.
+Requires Node.js 26 or newer. The build writes to `dist/hentai-reader.user.js`.
 
 ```bash
-npm install
+npm ci
 npm run dev    # Development (hot reload)
 npm run build  # Production
 npm test       # Regression tests

@@ -400,7 +400,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
     const imageController = createReaderImageController(session, {
       getCurrentIndex: () => session.currentIndex,
       getActiveIndices: activeLogicalIndices,
-      getSlideContentState: index => pswp?.getSlideContentState(spreadLayout.spreadIndexForLogical(index)),
       onPhaseChange: (index, phase) => {
         const isActiveIndex = activeLogicalIndices().includes(index);
         if ((phase === 'error' || phase === 'loaded') && failures.setSourceFailed(index, phase === 'error')) {
@@ -440,7 +439,7 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       if (!pswp) return;
       const { foreground, retained } = getSpreadImageWindow(spreadLayout, pswp.currentIndex);
       prefetch.setWindow(session.currentIndex, travelDirection, foreground);
-      imageController.releaseOutside(retained);
+      imageController.updateWindow(retained, foreground);
     }
 
     function refreshSpreadLayout(
@@ -487,7 +486,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       if (pswp.currentIndex !== targetSpread) {
         startReinitializing();
         try {
-          pswp.stopMotion();
           pswp.goTo(targetSpread);
           shell.update();
         } finally {
@@ -546,19 +544,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       refreshActiveHud = () => {};
       imageController.dispose();
     });
-    pswp.on('contentLoadImage', (e: any) => {
-      if (typeof e.content?.index === 'number') {
-        const logicalIndex = spreadLayout.logicalIndexForSpread(e.content.index);
-        if (logicalIndex >= 0) imageController.handleContentLoad(logicalIndex);
-      }
-    });
-    pswp.on('loadComplete', (e: any) => {
-      if (typeof e.content?.index === 'number') {
-        const logicalIndex = spreadLayout.logicalIndexForSpread(e.content.index);
-        if (logicalIndex >= 0) imageController.handleLoadComplete(logicalIndex, e.isError);
-      }
-    });
-
     pswp.on('numItems', (e) => {
       e.numItems = spreadLayout.spreads.length;
     });
@@ -584,7 +569,6 @@ export function createReaderController(deps: ReaderControllerDeps): ReaderHandle
       getCurrentIndex: () => pswp?.currentIndex ?? 0,
       isCurrentZoomed: () => pswp?.isCurrentZoomed() ?? false,
       goTo: index => pswp?.goTo(index),
-      stopMotion: () => pswp?.stopMotion(),
       getImageCount: () => spreadLayout.spreads.length,
       getPageLoadBehavior: index => getWheelPageLoadBehavior(
         spreadLayout.spreads[index]?.logicalIndices ?? [],

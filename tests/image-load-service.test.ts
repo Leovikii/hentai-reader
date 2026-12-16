@@ -20,7 +20,6 @@ test('deduplicates the full lifecycle and retains it until every lease releases'
   assert.equal(resolves, 1);
   assert.equal(downloads, 1);
   assert.equal(service.getCached('viewer')?.src, 'viewer-src');
-  assert.equal(service.getLatestCached()?.src, 'viewer-src');
 
   const unsubscribe = first.subscribe(() => {});
   assert.equal(service.getStats().listeners, 1);
@@ -58,7 +57,6 @@ test('reuses a cached owned Blob when reader hands it directly back to scroll', 
   assert.equal(resolves, 1);
   assert.equal(downloads, 1);
   assert.equal(service.getCached('viewer')?.src, 'blob:shared');
-  assert.equal(service.getLatestCached()?.src, 'blob:shared');
   assert.deepEqual(service.getStats(), {
     activeLoads: 0,
     cachedEntries: 1,
@@ -404,7 +402,6 @@ test('keeps long galleries bounded and clears metadata for every evicted asset',
   assert.equal(service.getCached('item-0'), undefined);
   assert.equal(service.getCached('item-919'), undefined);
   assert.equal(service.getCached('item-999')?.src, 'blob:item-999');
-  assert.equal(service.getLatestCached()?.src, 'blob:item-999');
   assert.deepEqual(service.getStats(), {
     activeLoads: 0,
     cachedEntries: 24,

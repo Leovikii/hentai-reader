@@ -6,7 +6,6 @@ export class ReaderSession {
   private readonly indicesByUrl = new Map<string, number[]>();
   private index = 0;
   private navigated = false;
-  private previousIndex = -1;
   private readonly getItems: () => readonly GalleryItem[];
 
   constructor(getItems: () => readonly GalleryItem[]) {
@@ -33,26 +32,22 @@ export class ReaderSession {
   }
 
   setCurrentIndex(index: number, trackNavigation = true): void {
-    if (trackNavigation && this.previousIndex !== -1 && this.previousIndex !== index) {
+    if (trackNavigation && this.index !== index) {
       this.navigated = true;
     }
-    this.previousIndex = index;
     this.index = index;
   }
 
   reset(startIndex: number): void {
     this.navigated = false;
-    this.previousIndex = startIndex;
     this.index = startIndex;
   }
 
   prepend(count: number): void {
     this.index += count;
-    this.previousIndex = this.index;
   }
 
   get currentIndex(): number { return this.index; }
-  get lastIndex(): number { return this.previousIndex; }
   get hasNavigated(): boolean { return this.navigated; }
   get imageCount(): number { return this.images.length; }
 

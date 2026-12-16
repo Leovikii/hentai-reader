@@ -24,10 +24,10 @@
 
 ## 从源码构建
 
-需要 Node.js 22.18 或更高版本，产物输出至 `dist/hentai-reader.user.js`。
+需要 Node.js 26 或更高版本，产物输出至 `dist/hentai-reader.user.js`。
 
 ```bash
-npm install
+npm ci
 npm run dev    # 开发模式（热重载）
 npm run build  # 生产构建
 npm test       # 回归测试

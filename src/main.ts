@@ -26,9 +26,7 @@ import { GalleryPageLoader } from './core/gallery-page-loader';
     rollbacks.push(initViewportScale());
 
     store.imageOffset = initialPage.position?.startIndex ?? 0;
-    store.perPage = initialPage.position?.pageSize
-      ?? initialPage.items.length
-      ?? 20;
+    store.perPage = initialPage.position?.pageSize ?? initialPage.items.length;
     store.nextUrl = initialPage.nextUrl;
     store.prevUrl = initialPage.prevUrl;
 
@@ -53,14 +51,14 @@ import { GalleryPageLoader } from './core/gallery-page-loader';
         rollbacks.push(() => container?.replaceChildren(...originalNodes));
       }
       container.innerHTML = '';
-      processBatch(initialPage.items, store.currPage, container, false, initialPage.pageUrl);
+      processBatch(initialPage.items, store.currPage, container);
     } else {
       const hiddenBox = document.createElement('div');
       hiddenBox.id = 'gdt-hidden';
       hiddenBox.style.display = 'none';
       document.body.appendChild(hiddenBox);
       rollbacks.push(() => hiddenBox.remove());
-      processBatch(initialPage.items, store.currPage, hiddenBox, false, initialPage.pageUrl);
+      processBatch(initialPage.items, store.currPage, hiddenBox);
     }
 
   // Initialize single page mode

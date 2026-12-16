@@ -184,12 +184,6 @@ export class ImageLoadService {
     return this.active.get(url)?.dimensionsHint;
   }
 
-  getLatestCached(): LoadedImage | undefined {
-    let latest: LoadedImage | undefined;
-    for (const entry of this.cache.values()) latest = entry.asset;
-    return latest;
-  }
-
   /** Computes a point-in-time diagnostic snapshot without tracking extra state. */
   getStats(): ImageLoadServiceStats {
     let activeLeases = 0;

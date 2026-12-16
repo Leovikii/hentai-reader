@@ -222,7 +222,7 @@ export function createThumbnailPanel(
     const loadedSource = preload?.asset.src || (isLoadedImg
       ? (img as HTMLImageElement).dataset.realSrc || (img as HTMLImageElement).src
       : undefined);
-    const plan = item ? createThumbnailPlan(item, loadedSource) : { requestFullImage: false };
+    const plan = item ? createThumbnailPlan(item, loadedSource) : {};
     const thumbSrc = plan.src || '';
     const isDerived = item?.preview.kind === 'none' || item?.preview.kind === 'derived';
 

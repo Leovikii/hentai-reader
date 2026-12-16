@@ -228,16 +228,6 @@ class PhotoSwipeDriver implements ReaderDriver {
       ));
   }
 
-  stopMotion(): void {
-    (this.instance as any).mainScroll?.stop?.();
-  }
-
-  getSlideContentState(index: number): string | undefined {
-    const instance = this.instance as any;
-    const slide = instance.slides?.[index] ?? instance.getSlideByIndex?.(index);
-    return slide?.content?.state;
-  }
-
   isCurrentContentLoaded(): boolean {
     const instance = this.instance as any;
     const holders: any[] = instance.mainScroll?.itemHolders ?? [];

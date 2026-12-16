@@ -228,11 +228,6 @@ function loadPlaceholderImage(placeholder: HTMLElement, rect = placeholder.getBo
     img.dataset.viewerUrl = url;
     if (placeholder.dataset.itemKey) img.dataset.itemKey = placeholder.dataset.itemKey;
     img.dataset.realSrc = asset.src;
-    if (placeholder.dataset.thumb) img.dataset.thumbSrc = placeholder.dataset.thumb;
-    if (placeholder.dataset.thumbW) img.dataset.thumbW = placeholder.dataset.thumbW;
-    if (placeholder.dataset.thumbH) img.dataset.thumbH = placeholder.dataset.thumbH;
-    if (placeholder.dataset.thumbX !== undefined) img.dataset.thumbX = placeholder.dataset.thumbX;
-    if (placeholder.dataset.thumbY !== undefined) img.dataset.thumbY = placeholder.dataset.thumbY;
 
     applyKnownImageGeometry(img, asset);
     img.onload = () => {
@@ -255,7 +250,6 @@ function loadPlaceholderImage(placeholder: HTMLElement, rect = placeholder.getBo
     img.src = asset.src;
     placeholder.parentNode?.replaceChild(img, placeholder);
     if (asset.ownsObjectUrl) {
-      img.dataset.ownsObjectUrl = 'true';
       img.dataset.naturalWidth = String(asset.width);
       img.dataset.naturalHeight = String(asset.height);
       placeholderLeases.delete(placeholder);
@@ -324,12 +318,9 @@ export function resumeLazyLoad(): void {
   });
 }
 
-export function processBatch(items: GalleryItem[], pIndex: number, container?: HTMLElement, prepend = false, pageUrl?: string): void {
+export function processBatch(items: GalleryItem[], pIndex: number, container?: HTMLElement, prepend = false): void {
   const batchDiv = document.createElement('div');
   batchDiv.className = 'hr-page-batch';
-  if (pageUrl) {
-    batchDiv.dataset.pageUrl = pageUrl;
-  }
   const fragment = document.createDocumentFragment();
 
   if (store.settings.scrollMode) initLazyLoad();
@@ -352,19 +343,6 @@ export function processBatch(items: GalleryItem[], pIndex: number, container?: H
     placeholder.dataset.itemKey = item.key;
     if (item.dimensions) {
       applyKnownImageGeometry(placeholder, item.dimensions);
-    }
-    if (item.preview.kind === 'url') {
-      placeholder.dataset.thumb = item.preview.src;
-      if (item.preview.size) {
-        placeholder.dataset.thumbW = String(item.preview.size.width);
-        placeholder.dataset.thumbH = String(item.preview.size.height);
-      }
-    } else if (item.preview.kind === 'sprite') {
-      placeholder.dataset.thumb = item.preview.src;
-      placeholder.dataset.thumbW = String(item.preview.crop.width);
-      placeholder.dataset.thumbH = String(item.preview.crop.height);
-      placeholder.dataset.thumbX = String(item.preview.crop.x);
-      placeholder.dataset.thumbY = String(item.preview.crop.y);
     }
 
     if (!store.settings.scrollMode) {
@@ -437,7 +415,7 @@ export function setupAutoScroll(pageLoader: GalleryPageLoader, onAppended?: () =
         return;
       }
       store.currPage++;
-      processBatch(page.items, store.currPage, store.activeAdapter?.getContainer() || document.querySelector('.scroll-mode .entry-content, .scroll-mode .wp-block-post-content, .scroll-mode .post-content') as HTMLElement || document.body, false, page.pageUrl);
+      processBatch(page.items, store.currPage, store.activeAdapter?.getContainer() || document.querySelector('.scroll-mode .entry-content, .scroll-mode .wp-block-post-content, .scroll-mode .post-content') as HTMLElement || document.body);
       store.nextUrl = page.nextUrl;
       appended = true;
       if (!store.nextUrl) pageObs.disconnect();

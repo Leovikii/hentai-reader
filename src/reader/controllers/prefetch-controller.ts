@@ -162,8 +162,10 @@ export function createPrefetchController(
     if (jumped) cancelImagePrefetch(wanted);
     lastCenter = center;
 
+    // Consume each URL once so idle work cannot restart exhausted foreground retries.
     const current = active.map(index => {
       const url = urlAt(index);
+      if (url) wanted.delete(url);
       return url && ensureDownload(url, {
         intent: 'foreground',
         priority: LOAD_PRIORITY.foreground,
@@ -173,6 +175,7 @@ export function createPrefetchController(
     const nextIndex = center + direction;
     const nextUrl = urlAt(nextIndex);
     if (nextUrl && !active.includes(nextIndex)) {
+      wanted.delete(nextUrl);
       ensureDownload(nextUrl, {
         intent: 'neighbor',
         priority: LOAD_PRIORITY.foreground - 1,
@@ -186,14 +189,11 @@ export function createPrefetchController(
       if (generation !== currentGeneration) return;
       for (const distance of [2, 3]) {
         const stagedUrl = urlAt(center + direction * distance);
-        if (stagedUrl && wanted.has(stagedUrl)) ensureDownload(stagedUrl);
+        if (stagedUrl && wanted.delete(stagedUrl)) ensureDownload(stagedUrl);
       }
       scheduleIdleStage(() => {
         if (generation !== currentGeneration) return;
-        for (const index of indices) {
-          const url = urlAt(index);
-          if (url) ensureDownload(url);
-        }
+        for (const url of wanted) ensureDownload(url);
       });
     });
   }

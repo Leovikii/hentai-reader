@@ -86,7 +86,7 @@ export function extractEHentaiItems(doc: Document): GalleryItem[] {
       if (height) thumbH = parseInt(height[1], 10);
     } else {
       const img = anchor.querySelector('img') as HTMLImageElement | null;
-      if (img?.src && !img.src.endsWith('x.gif')) thumb = img.src;
+      if (img?.src && !img.src.split(/[?#]/, 1)[0].endsWith('/x.gif')) thumb = img.src;
     }
 
     let preview: PreviewDescriptor = { kind: 'none' };

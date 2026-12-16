@@ -3,21 +3,18 @@ import type { GalleryItem, PreviewCrop } from '../core/gallery';
 export interface ThumbnailPlan {
   src?: string;
   crop?: PreviewCrop;
-  requestFullImage: boolean;
 }
 
 /** Chooses a thumbnail source without depending on site-specific DOM metadata. */
 export function createThumbnailPlan(item: GalleryItem, loadedSource?: string): ThumbnailPlan {
   switch (item.preview.kind) {
     case 'url':
-      return { src: item.preview.src, requestFullImage: false };
+      return { src: item.preview.src };
     case 'sprite':
-      return { src: item.preview.src, crop: item.preview.crop, requestFullImage: false };
+      return { src: item.preview.src, crop: item.preview.crop };
     case 'derived':
     case 'none':
-      return loadedSource
-        ? { src: loadedSource, requestFullImage: false }
-        : { requestFullImage: true };
+      return loadedSource ? { src: loadedSource } : {};
   }
 }
 

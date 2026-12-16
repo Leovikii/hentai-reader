@@ -28,8 +28,6 @@ export interface ReaderDriver {
   syncLayout(index: number): void;
   /** True while a gesture or transition makes structural remapping unsafe. */
   isInteracting(): boolean;
-  stopMotion(): void;
-  getSlideContentState(index: number): string | undefined;
   isCurrentContentLoaded(): boolean;
   isCurrentZoomed(): boolean;
   isCurrentAtInitialZoom(): boolean;
